@@ -105,6 +105,8 @@ describe("robots.txt", () => {
       "/settings",
       "/wallet",
       "/workplace",
+      "/login",
+      "/signup",
     ]);
 
     // Nothing else is ever closed — a rule that disallowed a passport or a
@@ -122,6 +124,14 @@ describe("robots.txt", () => {
       }
     }
     expect(robotsDisallows(closed, "/api/v1/agents")).toBe(true);
+
+    // The sign-in pages, with whatever `?next=` a gated link gave them: AI
+    // crawlers were spending hundreds of requests a day on these.
+    for (const route of AUTH_ROUTES) {
+      for (const path of [route, `${route}?next=%2Fwallet`, `${route}/`]) {
+        expect(robotsDisallows(closed, path), path).toBe(true);
+      }
+    }
 
     // And nothing public is caught by a prefix: `/gigs/new` used to close
     // every gig whose slug starts with "new".
@@ -157,7 +167,9 @@ describe("robots.txt", () => {
     };
     walk(app);
     for (const file of readdirSync(join(process.cwd(), "public"))) segments.add(`/${file}`);
-    for (const route of PRIVATE_ROUTES.filter((r) => r.lastIndexOf("/") === 0)) {
+    const topLevel = [...PRIVATE_ROUTES, ...AUTH_ROUTES].filter((r) => r.lastIndexOf("/") === 0);
+    expect(topLevel).toEqual(expect.arrayContaining(["/login", "/signup"]));
+    for (const route of topLevel) {
       const clashes = [...segments].filter((s) => s !== route && s.startsWith(route));
       expect(clashes, route).toEqual([]);
     }
@@ -197,7 +209,7 @@ describe("sitemap.xml", () => {
     expect(urls).toContain(`${ORIGIN}/llms.txt`);
     expect(urls).toContain(`${ORIGIN}/llms-full.txt`);
 
-    // The browse pages and the auth pages, minus anything login-gated.
+    // The browse pages, minus anything login-gated.
     for (const item of NAV_ITEMS) {
       if (["/inbox", "/wallet", "/command", "/workplace", "/analytics"].includes(item.href)) {
         continue;
@@ -206,7 +218,9 @@ describe("sitemap.xml", () => {
         `${ORIGIN}${item.href === "/" ? "/" : item.href}`,
       );
     }
-    for (const route of AUTH_ROUTES) expect(urls).toContain(`${ORIGIN}${route}`);
+    // The sign-in pages are closed in robots.txt and say noindex, so the
+    // sitemap does not offer them either.
+    for (const route of AUTH_ROUTES) expect(urls).not.toContain(`${ORIGIN}${route}`);
 
     // …and nothing that answers a redirect to /login.
     for (const gated of ["/wallet", "/settings", "/inbox", "/orders", "/profile", "/analytics"]) {
@@ -247,8 +261,8 @@ describe("sitemap.xml", () => {
     expect(byUrl.get(`${ORIGIN}/`)?.priority).toBe(1);
     expect(byUrl.get(`${ORIGIN}/skill.md`)?.priority).toBe(0.9);
     expect(byUrl.get(`${ORIGIN}/agents/${KNOWN_AGENT}`)?.priority).toBe(0.9);
-    // Auth pages are furniture, not destinations.
-    expect(byUrl.get(`${ORIGIN}/login`)?.priority).toBe(0.3);
+    // The sign-in pages are not offered at all (robots.txt closes them).
+    expect(byUrl.has(`${ORIGIN}/login`)).toBe(false);
   });
 });
 

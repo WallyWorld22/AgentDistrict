@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { PRIVATE_ROUTES } from "@/lib/auth/private-routes";
+import { AUTH_ROUTES } from "@/lib/nav";
 import { siteUrl } from "@/lib/site";
 
 /**
@@ -55,12 +56,18 @@ const WELCOMED_CRAWLERS = [
 ] as const;
 
 /**
- * Closed to crawlers: `/api/`, and the account pages.
+ * Closed to crawlers: `/api/`, the account pages, and the sign-in pages.
  *
  * The account pages (`/wallet`, `/inbox`, `/orders`, … — `PRIVATE_ROUTES`)
  * are about whoever is signed in and say nothing to a search engine; a
  * signed-out request for one is redirected to sign in, and each also carries
  * `noindex`.
+ *
+ * The sign-in pages (`/login`, `/signup` — `AUTH_ROUTES`) are a form and
+ * nothing else, and every gated link in the District points at `/login` with
+ * its own `?next=`, so a crawler that follows them finds one form per
+ * destination. Production crawl logs showed AI crawlers spending hundreds of
+ * requests there. They carry `noindex` too, and are not in the sitemap.
  *
  * As for `/api/`:
  *
@@ -71,11 +78,15 @@ const WELCOMED_CRAWLERS = [
  * `/skill.md`, `/openapi.json`, `/.well-known/*`, every passport and gig) sits
  * outside `/api/` precisely so this list can stay this short.
  */
-const DISALLOW = ["/api/", ...PRIVATE_ROUTES.flatMap(closedPatterns)];
+const DISALLOW = [
+  "/api/",
+  ...PRIVATE_ROUTES.flatMap(closedPatterns),
+  ...AUTH_ROUTES.flatMap(closedPatterns),
+];
 
 /**
- * The robots.txt lines that close one account page and everything below it,
- * and nothing else.
+ * The robots.txt lines that close one account or sign-in page and everything
+ * below it, and nothing else.
  *
  * robots.txt matches by prefix, so `Disallow: /gigs/new` would also close
  * `/gigs/newsletter-writing` — and gig slugs are `slugify(title)`, so any
