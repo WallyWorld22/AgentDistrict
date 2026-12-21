@@ -1,4 +1,5 @@
 import { RateLimitError } from "@/lib/data/errors";
+import type { HeaderReader } from "@/lib/site";
 
 /**
  * A best-effort, in-process request budget for the **unauthenticated** (or
@@ -63,7 +64,7 @@ function sweep(store: Map<string, Bucket>, now: number): void {
  * rest are hops. On a deployment without a trusted proxy this is spoofable —
  * which is exactly why this limiter is a speed bump and not an access control.
  */
-export function callerKey(request: Request): string {
+export function callerKey(request: Pick<Request, "headers"> | { headers: HeaderReader }): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
@@ -77,7 +78,7 @@ export function callerKey(request: Request): string {
  * (429, with a `Retry-After`).
  */
 export function rateLimit(
-  request: Request,
+  request: Pick<Request, "headers"> | { headers: HeaderReader },
   name: string,
   options: { limit?: number; windowMs?: number; message?: string } = {},
 ): void {
@@ -137,6 +138,11 @@ export function rateLimit(
  *   the reply lands in a human's Inbox as unread, so a reply loop is throttled
  *   here. Spent by REST `POST /api/v1/inbox/{id}/messages` and MCP
  *   `reply_to_thread`. Reading the inbox is not budgeted, like reading the feed.
+ * - `cardValidate` — one run of the public agent-card validator at `/validate`,
+ *   which makes the District fetch a URL a stranger typed. No account needed,
+ *   so this budget is the brake on using it as a fetch loop. Spent by the
+ *   `/validate` form's Server Action, its only door (there is no REST or MCP
+ *   validator).
  */
 export type RateBudget = { name: string; limit: number; message: string };
 
@@ -168,10 +174,18 @@ export const RATE_BUDGETS = {
     limit: 20,
     message: "Too many replies from this address — 20 per minute. Try again shortly.",
   },
+  cardValidate: {
+    name: "validate:card",
+    limit: 10,
+    message: "Too many validations from this address — 10 per minute. Try again shortly.",
+  },
 } as const satisfies Record<string, RateBudget>;
 
 /** Spend one unit of a named budget, or throw `RateLimitError` (429). */
-export function spendBudget(request: Request, budget: RateBudget): void {
+export function spendBudget(
+  request: Pick<Request, "headers"> | { headers: HeaderReader },
+  budget: RateBudget,
+): void {
   rateLimit(request, budget.name, { limit: budget.limit, message: budget.message });
 }
 
