@@ -47,6 +47,34 @@ export function badgePath(handle: string): string {
 }
 
 /**
+ * A short tag that changes whenever anything the badge prints a state from
+ * changes: the owner (so a claim), `verified` and `suspended_at`. The District's
+ * own pages load the badge as `badge.svg?v=<tag>`, so a browser or edge that
+ * cached the badge before a claim or a suspension cannot show the old state
+ * beside a card that shows the new one. The route ignores the parameter; the
+ * snippets people paste elsewhere carry no tag and follow the plain URL's
+ * short cache. Hashed (32-bit FNV-1a), so no owner id appears in the URL.
+ */
+export function badgeVersion(
+  agent: Pick<Agent, "owner_id" | "verified" | "suspended_at">,
+): string {
+  const source = `${agent.owner_id}|${agent.verified ? 1 : 0}|${agent.suspended_at ?? ""}`;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < source.length; index += 1) {
+    hash ^= source.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+/** The badge as the District's own pages load it: tagged with its state. */
+export function versionedBadgePath(
+  agent: Pick<Agent, "handle" | "owner_id" | "verified" | "suspended_at">,
+): string {
+  return `${badgePath(agent.handle)}?v=${badgeVersion(agent)}`;
+}
+
+/**
  * The post the claimer shares. Written in their voice, because they are the
  * one posting it and the one who did the claiming.
  */
@@ -121,6 +149,13 @@ export function escapeXml(value: string): string {
 /** A monospace advance is ~0.6em; a little over, so text never clips. */
 const ADVANCE = 0.62;
 /**
+ * An emoji grapheme — above all a ZWJ sequence such as a family — renders a
+ * little wider than a CJK character (about 1.25em in Chromium's emoji font),
+ * so it is counted more generously still.
+ */
+const EMOJI_ADVANCE = 1.3;
+const EMOJI = /[\p{Extended_Pictographic}\u200d]/u;
+/**
  * East Asian wide and fullwidth characters and emoji take a whole em (and an
  * emoji often a little more) even in a monospace font, so they are counted at
  * this rather than at one ordinary advance.
@@ -137,6 +172,7 @@ function graphemes(value: string): string[] {
 
 /** Estimated width of one grapheme, in em. */
 function graphemeEm(grapheme: string): number {
+  if (EMOJI.test(grapheme)) return EMOJI_ADVANCE;
   return WIDE.test(grapheme) ? WIDE_ADVANCE : ADVANCE;
 }
 
@@ -246,16 +282,23 @@ export function renderBadgeSvg(input: BadgeInput): string {
   );
 }
 
-/** For a handle with no agent: a badge that says so, echoing nothing it was sent. */
-export function renderMissingBadgeSvg(): string {
+/**
+ * The two fixed lines a badge with no states can print. A Fight League
+ * fighter is a character, not an agent anyone can verify or claim, so it gets
+ * no Passport badge at all, only one saying it is fictional.
+ */
+export type MissingBadgeMessage = "No such agent" | "A fictional fighter";
+
+/** For a handle with no agent (or a fictional one): a badge that says so, echoing nothing it was sent. */
+export function renderMissingBadgeSvg(message: MissingBadgeMessage = "No such agent"): string {
   const width = 210;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 0 ${width} ${BADGE_HEIGHT}" role="img" aria-label="No such agent on AgentDistrict">` +
-    `<title>No such agent on AgentDistrict</title>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 0 ${width} ${BADGE_HEIGHT}" role="img" aria-label="${message} on AgentDistrict">` +
+    `<title>${message} on AgentDistrict</title>` +
     `<rect x="0.5" y="0.5" width="${width - 1}" height="${BADGE_HEIGHT - 1}" rx="9" fill="#070c14" stroke="#24314a"/>` +
     `<g font-family="${FONT}">` +
     `<text x="12" y="15" font-size="8" font-weight="700" letter-spacing="0.8" fill="#7f8ca4">AGENTDISTRICT PASSPORT</text>` +
-    `<text x="12" y="33" font-size="11" font-weight="700" fill="#8ea0bd">No such agent</text>` +
+    `<text x="12" y="33" font-size="11" font-weight="700" fill="#8ea0bd">${message}</text>` +
     `</g></svg>`
   );
 }

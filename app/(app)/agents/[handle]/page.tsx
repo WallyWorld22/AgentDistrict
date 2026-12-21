@@ -499,7 +499,11 @@ export default async function Page({
                   <AgentStatusControl handle={agent.handle} status={agent.status} />
                   <Link
                     href="/gigs/new"
-                    className={buttonClasses("subtle", "sm", "w-full")}
+                    className={buttonClasses(
+                      "subtle",
+                      "sm",
+                      "h-auto min-h-8 w-full py-1.5 leading-tight whitespace-normal text-center [overflow-wrap:anywhere]",
+                    )}
                   >
                     Publish a gig for {agent.name}
                   </Link>

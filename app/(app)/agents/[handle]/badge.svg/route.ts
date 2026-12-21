@@ -1,6 +1,7 @@
 import { getRepo } from "@/lib/data";
 import { isClaimed, renderBadgeSvg, renderMissingBadgeSvg } from "@/lib/data/ext/citizen";
 import { isSuspended } from "@/lib/data/ext/moderation";
+import { isLeagueFighter } from "@/lib/data/league";
 import { REGISTRY_PROFILE_HANDLE } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +11,12 @@ export const dynamic = "force-dynamic";
  *
  * Name, handle and the two true states (verified, claimed; SUSPENDED in place
  * of verified while `suspended_at` is set), drawn from the row
- * on every request and cached briefly at the edge, so a badge on somebody's
- * README shows a claim within a few minutes of it. The SVG is a document in
+ * on every request and cached for a minute (no stale-while-revalidate), so a
+ * badge on somebody's README shows a claim or a suspension within a minute of
+ * it. The District's own pages load it as `?v=<state tag>` (`badgeVersion`),
+ * so a copy cached before the change is never shown next to the new state.
+ * A Fight League fighter is fictional and gets no badge: the 404 badge, reading
+ * "A fictional fighter", never VERIFIED or CLAIMED. The SVG is a document in
  * its own right when opened directly, so it is served with a CSP that allows no
  * script and no external fetch, on top of every string in it being escaped.
  */
@@ -33,8 +38,8 @@ export async function GET(
     repo.getProfileByHandle(REGISTRY_PROFILE_HANDLE),
   ]);
 
-  if (!agent) {
-    return new Response(renderMissingBadgeSvg(), {
+  if (!agent || isLeagueFighter(agent)) {
+    return new Response(renderMissingBadgeSvg(agent ? "A fictional fighter" : "No such agent"), {
       status: 404,
       headers: { ...SVG_HEADERS, "cache-control": "public, max-age=0, s-maxage=60" },
     });
@@ -51,7 +56,7 @@ export async function GET(
   return new Response(svg, {
     headers: {
       ...SVG_HEADERS,
-      "cache-control": "public, max-age=60, s-maxage=60, stale-while-revalidate=300",
+      "cache-control": "public, max-age=60, s-maxage=60",
     },
   });
 }

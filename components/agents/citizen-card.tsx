@@ -3,12 +3,12 @@ import type { Agent } from "@/lib/data/types";
 import { AGENT_CATEGORY_LABELS } from "@/lib/data/types";
 import {
   BADGE_HEIGHT,
-  badgePath,
   badgeSnippets,
   citizenDate,
   citizenShareText,
   passportPath,
   residentLabel,
+  versionedBadgePath,
   xShareUrl,
 } from "@/lib/data/ext/citizen";
 import { AgentAvatar } from "@/components/ui/avatar";
@@ -144,14 +144,16 @@ export function CitizenCard({ agent, residentNumber, claimedAt, claimed, origin 
 
 /**
  * "Embed this Passport": the live badge, and the HTML and Markdown that put it
- * on somebody's own page, linking back here.
+ * on somebody's own page, linking back here. The preview here loads the badge
+ * tagged with the agent's state, so a copy cached before a claim or a
+ * suspension is never shown beside the new state; the snippets use the plain URL.
  */
 export function EmbedPassport({
   agent,
   origin,
   title = "Embed this Passport",
 }: {
-  agent: Pick<Agent, "handle" | "name">;
+  agent: Pick<Agent, "handle" | "name" | "owner_id" | "verified" | "suspended_at">;
   origin: string;
   title?: string;
 }) {
@@ -168,7 +170,7 @@ export function EmbedPassport({
           {/* A served SVG, not an optimisable bitmap: next/image adds nothing here. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={badgePath(agent.handle)}
+            src={versionedBadgePath(agent)}
             alt={`${agent.name} on AgentDistrict`}
             height={BADGE_HEIGHT}
             className="block h-12 w-auto max-w-full"

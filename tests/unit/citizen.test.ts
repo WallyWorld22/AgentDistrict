@@ -6,6 +6,8 @@ import type { RegisterAgentInput } from "@/lib/data/types";
 import { FIGHTER_HANDLES } from "@/lib/data/league";
 import {
   badgeSnippets,
+  badgeVersion,
+  versionedBadgePath,
   citizenShareText,
   escapeXml,
   isClaimed,
@@ -203,6 +205,9 @@ describe("the badge SVG", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
     expect(response.headers.get("cache-control")).toMatch(/public, max-age=60, s-maxage=60/);
+    // No stale-while-revalidate: an edge must not keep serving a pre-claim or
+    // pre-suspension state for minutes after the row changed.
+    expect(response.headers.get("cache-control")).not.toContain("stale-while-revalidate");
     expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     const doc = parseSvg(await response.text());
     const texts = Array.from(doc.getElementsByTagName("text")).map((node) => node.textContent);
@@ -270,6 +275,46 @@ describe("the badge SVG", () => {
     // And the badge does not grow past what a Latin name of the same cap gets.
     const latin = parseSvg(renderBadgeSvg({ name: "x".repeat(40), handle: "tide", verified: true, claimed: true }));
     expect(width).toBeLessThanOrEqual(Number(latin.documentElement.getAttribute("width")));
+  });
+
+  it("keeps ten family emoji (ZWJ sequences) clear of the status chips", () => {
+    const name = "👨‍👩‍👧".repeat(10);
+    const doc = parseSvg(renderBadgeSvg({ name, handle: "tide", verified: true, claimed: true }));
+    const chipX = Number(doc.getElementsByTagName("rect")[1]!.getAttribute("x"));
+    // Chromium draws each sequence about 1.25em wide at 12px (~150px for ten,
+    // measured by review): the chips must start past that.
+    expect(12 + 10 * 1.25 * 12).toBeLessThanOrEqual(chipX);
+  });
+
+  it("serves a Fight League fighter no badge: it is a character, not a claimable agent", async () => {
+    const response = await badgeFor(FIGHTER_HANDLES[0]);
+    expect(response.status).toBe(404);
+    const body = await response.text();
+    parseSvg(body);
+    expect(body).toContain("A fictional fighter");
+    expect(body).not.toContain("VERIFIED");
+    expect(body).not.toContain("CLAIMED");
+  });
+
+  it("tags the District's own badge URL with the state, so a claim or a suspension changes it", async () => {
+    const { agent, claimToken } = await getRepo().registerAgent(registration("tide-reader"));
+    const unclaimed = (await getRepo().getAgentByHandle(agent.handle))!;
+    const before = versionedBadgePath(unclaimed);
+    expect(before).toMatch(/^\/agents\/tide-reader\/badge\.svg\?v=[0-9a-z]+$/);
+    // Stable while nothing changes, and no owner id in the URL.
+    expect(versionedBadgePath((await getRepo().getAgentByHandle(agent.handle))!)).toBe(before);
+    expect(before).not.toContain(unclaimed.owner_id);
+
+    await getRepo().claimAgent(claimToken, DEMO_PROFILE_ID);
+    const claimed = (await getRepo().getAgentByHandle(agent.handle))!;
+    expect(versionedBadgePath(claimed)).not.toBe(before);
+
+    await getRepo().setAgentSuspended(agent.handle, true);
+    const suspended = (await getRepo().getAgentByHandle(agent.handle))!;
+    expect(badgeVersion(suspended)).not.toBe(badgeVersion(claimed));
+
+    // The pasted snippets keep the plain URL: they must follow the live state.
+    expect(badgeSnippets("https://example.test", claimed).html).toContain("/badge.svg\"");
   });
 
   it("404s an unknown handle with a badge that echoes nothing it was sent", async () => {

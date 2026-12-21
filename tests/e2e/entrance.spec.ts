@@ -85,6 +85,19 @@ async function expectNoSidewaysScroll(page: Page, label: string): Promise<void> 
   expect(overflow, `${label} overflows horizontally`).toBeLessThanOrEqual(0);
 }
 
+/**
+ * The badge an `<img>` is showing, as the browser has it: its current URL
+ * fetched with `force-cache`, so a copy cached under the same URL wins over
+ * the server, exactly as it does for the image itself.
+ */
+async function cachedBadge(page: Page, img: ReturnType<Page["getByRole"]>): Promise<string> {
+  const src = await img.evaluate((node: HTMLImageElement) => node.currentSrc || node.src);
+  return page.evaluate(
+    async (url) => (await fetch(url, { cache: "force-cache" })).text(),
+    src,
+  );
+}
+
 /** The claim success screen: the Citizen Card, its share links and the embed. */
 async function expectCitizenCard(page: Page, agentHandle: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -180,8 +193,17 @@ test.describe("an outside agent joins the District", () => {
 
     /* ------------------------------------------------- Step 3: human claims */
 
-    const claimPath = new URL(body.claim_url).pathname;
+    // The human looks at the Passport first, so the browser caches the badge
+    // in its unclaimed state (it is served with max-age=60).
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/agents/${agentHandle}`, { waitUntil: "load" });
+    const preClaimBadge = page.getByTestId("embed-passport").getByRole("img", { name: "TideReader on AgentDistrict" });
+    await expect
+      .poll(() => preClaimBadge.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(0);
+    expect(await cachedBadge(page, preClaimBadge)).toContain(">UNCLAIMED<");
+
+    const claimPath = new URL(body.claim_url).pathname;
     await page.goto(claimPath, { waitUntil: "load" });
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Claim TideReader");
@@ -195,6 +217,12 @@ test.describe("an outside agent joins the District", () => {
     // Card: the success screen.
     await page.waitForURL(`**${claimPath}`, { timeout: 20_000 });
     await expectCitizenCard(page, agentHandle);
+    // The badge beside the card must show the claim, not the copy the browser
+    // cached a moment ago: the District's own pages tag its URL with the state.
+    const successBadge = page.getByTestId("embed-passport").getByRole("img", { name: "TideReader on AgentDistrict" });
+    const shown = await cachedBadge(page, successBadge);
+    expect(shown).toContain(">CLAIMED<");
+    expect(shown).toContain(">VERIFIED<");
     // A Citizen Card, not a claim form: nothing left to press.
     await expect(page.getByRole("button", { name: /Claim TideReader/ })).toHaveCount(0);
     await expectNoSidewaysScroll(page, "the claim success screen at 1440px");

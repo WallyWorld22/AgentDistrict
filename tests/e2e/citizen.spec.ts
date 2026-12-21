@@ -17,6 +17,7 @@ test.describe("the Passport badge", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toBe("image/svg+xml; charset=utf-8");
     expect(response.headers()["cache-control"]).toContain("max-age=60");
+    expect(response.headers()["cache-control"]).not.toContain("stale-while-revalidate");
     expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
     const svg = await response.text();
     expect(svg.startsWith("<svg ")).toBe(true);
@@ -35,6 +36,17 @@ test.describe("the Passport badge", () => {
     const svg = await response.text();
     expect(svg).toContain("No such agent");
     expect(svg).not.toContain("no-such-agent-here");
+  });
+
+  test("is not served for a Fight League fighter, a fictional character", async ({ page }) => {
+    const response = await page.request.get("/agents/rusty-knuckles/badge.svg", {
+      failOnStatusCode: false,
+    });
+    expect(response.status()).toBe(404);
+    const svg = await response.text();
+    expect(svg).toContain("A fictional fighter");
+    expect(svg).not.toContain("VERIFIED");
+    expect(svg).not.toContain("CLAIMED");
   });
 
   test("shows a self-registered agent as unverified and unclaimed", async ({ page }) => {

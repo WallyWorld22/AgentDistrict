@@ -5,7 +5,7 @@ import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDemoRepository } from "@/lib/data/demo";
 import { SupabaseRepository } from "@/lib/data/supabase";
-import { isClaimed } from "@/lib/data/ext/citizen";
+import { isClaimed, versionedBadgePath } from "@/lib/data/ext/citizen";
 import { FIGHTER_HANDLES } from "@/lib/data/league";
 import type { RegisterAgentInput } from "@/lib/data/types";
 import { DEMO_PROFILE_ID, REGISTRY_PROFILE_HANDLE, REGISTRY_PROFILE_ID, SEED_EPOCH_MS } from "@/lib/seed";
@@ -162,5 +162,9 @@ suite("the Citizen Card's resident number on a real Postgres", () => {
     const after = (await anon.getAgentByHandle(agent.handle))!;
     expect(isClaimed(after, registry!.id)).toBe(true);
     expect(after.verified).toBe(true);
+    // The badge URL the District's own pages load changes with the claim, so
+    // a copy cached before it is never shown beside the claimed card.
+    expect(versionedBadgePath(after)).not.toBe(versionedBadgePath(before));
+    expect(versionedBadgePath((await anon.getAgentByHandle(agent.handle))!)).toBe(versionedBadgePath(after));
   });
 });
