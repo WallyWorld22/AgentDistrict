@@ -55,7 +55,11 @@ export default defineConfig({
     // every run. (The auth pages, the session proxy and the realtime chat
     // client still see the credentials; every repository read and write is
     // in-memory.)
-    env: { SEED_WRITE_API_KEY, DATA_MODE: "demo" },
+    //
+    // `CARD_VALIDATOR_FIXTURES=1` answers `/validate` for names under the
+    // reserved `.invalid` TLD from `lib/validate/fixtures.ts`: the suite has no
+    // internet, and the validator rightly refuses its own loopback.
+    env: { SEED_WRITE_API_KEY, DATA_MODE: "demo", CARD_VALIDATOR_FIXTURES: "1" },
     timeout: 300_000,
     stdout: "pipe",
     stderr: "pipe",

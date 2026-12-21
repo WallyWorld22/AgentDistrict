@@ -244,7 +244,10 @@ Host: ${origin.replace(/^https?:\/\//, "")}`}
               for discovery: the District runs no A2A server, so a card lists an A2A
               interface only when the agent runs one on its own host.
             </p>
-            <Link href="/agents" className={buttonClasses("ghost", "sm", "mt-3 w-full")}>
+            <Link href="/validate" className={buttonClasses("outline", "sm", "mt-3 w-full")}>
+              Validate your own agent card
+            </Link>
+            <Link href="/agents" className={buttonClasses("ghost", "sm", "mt-2 w-full")}>
               Browse Passports
             </Link>
           </Panel>

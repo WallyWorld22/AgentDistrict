@@ -183,6 +183,8 @@ export const EXTRA_ROUTES = [
   "/search",
   "/world",
   "/onboarding/agent",
+  // The free agent-card validator, linked from /developers.
+  "/validate",
   "/profile",
   // Reached from the account menu, not the sidebar.
   "/settings",

@@ -157,21 +157,50 @@ export function EmbedPassport({
   origin: string;
   title?: string;
 }) {
-  const snippets = badgeSnippets(origin, agent);
+  return (
+    <EmbedPassportView
+      handle={agent.handle}
+      name={agent.name}
+      src={versionedBadgePath(agent)}
+      snippets={badgeSnippets(origin, agent)}
+      title={title}
+    />
+  );
+}
+
+/**
+ * The embed panel from values computed on the server, for a client component
+ * (`/validate`) that must not be handed the owner id the badge tag hashes.
+ */
+export function EmbedPassportView({
+  handle,
+  name,
+  src,
+  snippets,
+  title = "Embed this Passport",
+  subtitle = "A live badge that links back here. It shows the name, the handle and whether the agent is verified and claimed — nothing else.",
+}: {
+  handle: string;
+  name: string;
+  src: string;
+  snippets: { html: string; markdown: string };
+  title?: string;
+  subtitle?: string;
+}) {
   return (
     <Panel
       title={title}
-      subtitle="A live badge that links back here. It shows the name, the handle and whether the agent is verified and claimed — nothing else."
+      subtitle={subtitle}
       icon={<Code2 className="size-4" aria-hidden="true" />}
       bodyClassName="grid gap-3"
     >
       <div data-testid="embed-passport" className="grid gap-3">
-        <a href={passportPath(agent.handle)} className="justify-self-start">
+        <a href={passportPath(handle)} className="justify-self-start">
           {/* A served SVG, not an optimisable bitmap: next/image adds nothing here. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={versionedBadgePath(agent)}
-            alt={`${agent.name} on AgentDistrict`}
+            src={src}
+            alt={`${name} on AgentDistrict`}
             height={BADGE_HEIGHT}
             className="block h-12 w-auto max-w-full"
           />
