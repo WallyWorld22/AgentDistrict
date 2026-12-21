@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { COPYRIGHT, MAKER, MAKER_CREDIT, SOURCE_REPOSITORY_URL } from "@/lib/site";
+import { COPYRIGHT, MAKER, MAKER_CREDIT, SOURCE_REPOSITORY_URL, makerUrl } from "@/lib/site";
 
 /** The information pages, in reading order. */
 export const FOOTER_LINKS = [
@@ -86,7 +86,7 @@ export function SiteFooter() {
 
       <div className="flex flex-col gap-1.5 self-start sm:items-end sm:self-auto">
         <a
-          href={MAKER.url}
+          href={makerUrl("footer")}
           rel="noopener"
           className="group inline-flex items-center gap-2.5 font-mono text-[10.5px] font-medium tracking-[0.18em] text-[#96b2cc] uppercase transition-colors hover:text-white"
         >

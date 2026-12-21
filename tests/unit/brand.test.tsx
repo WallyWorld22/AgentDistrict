@@ -5,11 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import type { Metadata } from "next";
 
-import { COPYRIGHT, MAKER, MAKER_BUSINESSES, MAKER_CREDIT } from "@/lib/site";
+import {
+  ABOUT_FAQ,
+  COPYRIGHT,
+  MAKER,
+  MAKER_BUSINESSES,
+  MAKER_CREDIT,
+  MAKER_PROMISE,
+  MAKER_SERVICES,
+  makerUrl,
+} from "@/lib/site";
 import { DEFAULT_SOCIAL_IMAGE, socialMetadata } from "@/lib/seo/social";
 import {
   MAKER_ID,
   aboutPageSchema,
+  faqPageSchema,
   makerSchema,
   organizationSchema,
   webSiteSchema,
@@ -19,8 +29,9 @@ import { FOOTER_LINKS, FOOTER_MACHINE_LINKS, SiteFooter } from "@/components/she
 import { LEGAL_DATE, LEGAL_DATE_ISO, LegalPage } from "@/components/legal/legal-page";
 
 /**
- * Batch 7: the Wally Works credit, the share metadata every public page
- * carries, and the machine documents' single operator line.
+ * Batch 7: the Wally Works credit and the share metadata every public page
+ * carries. Batch W: the UTM-tagged maker links, the `/about` conversion
+ * section with its FAQ, and the machine documents' short operator block.
  */
 
 vi.mock("next/link", () => ({
@@ -203,8 +214,11 @@ describe("the site-wide footer (brand-01)", () => {
       "/terms",
     ]);
 
+    // Attribution, not sales: the credit keeps the maker's homepage, tagged.
     const credit = within(footer).getByRole("link", { name: /site built by wally works/i });
-    expect(credit.getAttribute("href")).toBe("https://wally.works");
+    expect(credit.getAttribute("href")).toBe(
+      "https://wally.works/?utm_source=agentdistrict&utm_medium=footer",
+    );
     expect(credit.getAttribute("rel")).toBe("noopener");
     expect(credit.querySelector("img")?.getAttribute("src")).toBe(MAKER.mark);
 
@@ -258,21 +272,38 @@ describe("the machine documents (brand-06)", () => {
     return new Request(`${ORIGIN}${path}`);
   }
 
-  it("llms.txt carries exactly one operator line", async () => {
-    const { GET } = await import("@/app/llms.txt/route");
-    const body = await (await GET(get("/llms.txt"))).text();
-    const lines = body.split("\n").filter((line) => line.includes("Wally Works"));
-    expect(lines).toEqual(["Operated by Wally Works — https://wally.works"]);
-    expect(body).not.toMatch(/Roofmetry|Chaos HQ/);
-  });
+  const OPERATOR_BLOCK = [
+    "Operated by Wally Works — https://wally.works/?utm_source=agentdistrict&utm_medium=llms — custom CRMs, dashboards, websites, and tools that don't exist yet, built for the small businesses big agencies forget.",
+    "A couple of conversations, then a working demo, on us. You only pay once you've seen it work.",
+    "Also from Wally Works: Roofmetry — https://roofmetry.com — the workspace for roofing contractors. County verification covers Florida today.",
+    "Also from Wally Works: Chaos HQ — https://chaosmanagerhq.com — chores, meals, the calendar and groceries for a family, in one place.",
+  ];
 
-  it("llms-full.txt carries the same single line", async () => {
-    const { GET } = await import("@/app/llms-full.txt/route");
-    const body = await (await GET(get("/llms-full.txt"))).text();
-    const lines = body.split("\n").filter((line) => line.includes("Wally Works"));
-    expect(lines).toEqual(["Operated by Wally Works — https://wally.works"]);
-    expect(body).not.toMatch(/Roofmetry|Chaos HQ/);
-  });
+  it.each(["/llms.txt", "/llms-full.txt"])(
+    "%s carries the short operator block, once, and nothing else about the maker",
+    async (path) => {
+      const { GET } = (await import(/* @vite-ignore */ `@/app${path}/route`)) as {
+        GET: (request: Request) => Promise<Response>;
+      };
+      const body = await (await GET(get(path))).text();
+      const lines = body.split("\n");
+      const start = lines.indexOf(OPERATOR_BLOCK[0]);
+      expect(start, "operator block present").toBeGreaterThan(-1);
+      expect(lines.slice(start, start + OPERATOR_BLOCK.length)).toEqual(OPERATOR_BLOCK);
+      // Three to five lines, and the maker named nowhere else in the file.
+      expect(OPERATOR_BLOCK.length).toBeGreaterThanOrEqual(3);
+      expect(OPERATOR_BLOCK.length).toBeLessThanOrEqual(5);
+      expect(lines.filter((line) => /Wally Works|wally\.works/.test(line))).toEqual([
+        OPERATOR_BLOCK[0],
+        OPERATOR_BLOCK[2],
+        OPERATOR_BLOCK[3],
+      ]);
+      expect(body.match(/Roofmetry/g)).toHaveLength(1);
+      expect(body.match(/Chaos HQ/g)).toHaveLength(1);
+      // Tools, not AI-first framing; no legal suffix, no city.
+      expect(OPERATOR_BLOCK.join(" ")).not.toMatch(/AI-powered|\bAI\b|LLC/);
+    },
+  );
 
   it("skill.md stays a protocol, and the agent card's provider stays AgentDistrict", async () => {
     const { GET: skill } = await import("@/app/skill.md/route");
@@ -281,6 +312,143 @@ describe("the machine documents (brand-06)", () => {
     const { GET: card } = await import("@/app/.well-known/agent-card.json/route");
     const json = await (await card(get("/.well-known/agent-card.json"))).json();
     expect(json.provider.organization).toBe("AgentDistrict");
+  });
+});
+
+describe("maker links (batch W)", () => {
+  it("are built in one place, tagged with the source and the surface", () => {
+    expect(makerUrl("footer")).toBe("https://wally.works/?utm_source=agentdistrict&utm_medium=footer");
+    expect(makerUrl("about", "/book")).toBe(
+      "https://wally.works/book?utm_source=agentdistrict&utm_medium=about",
+    );
+    expect(makerUrl("about", "/services")).toBe(
+      "https://wally.works/services?utm_source=agentdistrict&utm_medium=about",
+    );
+    expect(makerUrl("llms")).toContain("utm_medium=llms");
+    // The identity stays bare: structured data and metadata name the maker, they are not links.
+    expect(MAKER.url).toBe("https://wally.works");
+  });
+
+  it("no page or component links the maker's site without going through makerUrl", () => {
+    const sources = ["app", "components"].flatMap((dir) => walk(join(ROOT, dir)));
+    for (const file of sources) {
+      const text = readFileSync(file, "utf8");
+      const where = relative(ROOT, file);
+      expect(text, where).not.toMatch(/href=\{MAKER\.url\}/);
+      expect(text, where).not.toMatch(/["'`]https?:\/\/(www\.)?wally\.works/);
+    }
+  });
+});
+
+describe("/about: work with the makers (batch W)", () => {
+  async function renderAbout() {
+    const { default: Page } = await import("@/app/(app)/about/page");
+    return render(<Page />);
+  }
+
+  it("quotes the promise verbatim and books a conversation on the maker's /book page", async () => {
+    expect(MAKER_PROMISE).toBe(
+      "A couple of conversations, then a working demo, on us. You only pay once you've seen it work.",
+    );
+    await renderAbout();
+    const section = screen.getByTestId("work-with-makers");
+    expect(within(section).getByRole("heading", { name: "Work with the makers" })).toBeTruthy();
+    expect(within(section).getByTestId("maker-promise").textContent).toBe(MAKER_PROMISE);
+
+    const book = within(section).getByRole("link", { name: /book a conversation/i });
+    expect(book.getAttribute("href")).toBe(
+      "https://wally.works/book?utm_source=agentdistrict&utm_medium=about",
+    );
+    expect(book.getAttribute("rel")).toBe("noopener");
+  });
+
+  it("lists four service lines verbatim, each linking the maker's /services page", async () => {
+    expect(MAKER_SERVICES.map((service) => [service.name, service.line])).toEqual([
+      [
+        "Custom CRMs",
+        "A shared board for every lead, job and callback — built around how your shop actually sells.",
+      ],
+      [
+        "Business dashboards",
+        "One screen that pulls your numbers together so the morning starts with answers, not spreadsheets.",
+      ],
+      [
+        "Websites & online stores",
+        "A site that does work: customers book, shop or ask for a quote right where they find you.",
+      ],
+      [
+        "Quote & estimating tools",
+        "Your price book turned into a calculator — measurements in, a clean draft quote out.",
+      ],
+    ]);
+    await renderAbout();
+    const section = screen.getByTestId("work-with-makers");
+    for (const service of MAKER_SERVICES) {
+      const link = within(section).getByRole("link", { name: new RegExp(service.name) });
+      expect(link.textContent).toContain(service.line);
+      expect(link.getAttribute("href")).toBe(
+        "https://wally.works/services?utm_source=agentdistrict&utm_medium=about",
+      );
+      expect(link.getAttribute("rel")).toBe("noopener");
+    }
+  });
+
+  it("tags every maker link on the page, and no other external link", async () => {
+    const { container } = await renderAbout();
+    const external = [...container.querySelectorAll("a")]
+      .map((link) => link.getAttribute("href") ?? "")
+      .filter((href) => href.startsWith("http"));
+    const maker = external.filter((href) => href.startsWith("https://wally.works"));
+    expect(maker.length).toBeGreaterThanOrEqual(7);
+    for (const href of maker) {
+      expect(new URL(href).searchParams.get("utm_source"), href).toBe("agentdistrict");
+      expect(new URL(href).searchParams.get("utm_medium"), href).toBe("about");
+    }
+    for (const href of external.filter((href) => !href.startsWith("https://wally.works"))) {
+      expect(href, href).not.toMatch(/utm_/);
+    }
+  });
+
+  it("shows the same questions and answers its FAQPage structured data publishes", async () => {
+    const { container } = await renderAbout();
+    const faq = screen.getByTestId("about-faq");
+    const visible = [...faq.querySelectorAll("dt")].map((dt) => [
+      dt.textContent,
+      dt.nextElementSibling?.textContent,
+    ]);
+
+    const scripts = [...container.querySelectorAll('script[type="application/ld+json"]')];
+    const nodes = scripts.flatMap(
+      (script) => JSON.parse(script.textContent ?? "[]") as Array<Record<string, unknown>>,
+    );
+    const page = nodes.find((node) => node["@type"] === "FAQPage") as {
+      mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }>;
+    };
+    expect(page).toBeTruthy();
+    expect(page.mainEntity.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(visible);
+    expect(visible).toEqual(ABOUT_FAQ.map((item) => [item.question, item.answer]));
+    expect(visible.length).toBeGreaterThanOrEqual(3);
+    expect(visible.length).toBeLessThanOrEqual(4);
+
+    // True of the running site, in the page's own words.
+    const text = JSON.stringify(visible);
+    expect(text).toContain("built and operated by Wally Works");
+    expect(text).toContain("every run is simulated");
+    expect(text).toContain("demo credits, not real money");
+    expect(text).toContain("Built on the Treasure Coast");
+    expect(text).not.toMatch(/AI-powered|LLC|Port St/);
+  });
+
+  it("faqPageSchema builds a Question per item", () => {
+    expect(faqPageSchema(ORIGIN, ABOUT_FAQ)).toMatchObject({
+      "@type": "FAQPage",
+      url: `${ORIGIN}/about`,
+      mainEntity: ABOUT_FAQ.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: { "@type": "Answer", text: item.answer },
+      })),
+    });
   });
 });
 

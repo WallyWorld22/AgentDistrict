@@ -37,6 +37,98 @@ export const MAKER = {
   place: "Built on the Treasure Coast",
 } as const;
 
+/**
+ * Where a link to the maker sits, sent as `utm_medium` so the maker's
+ * analytics can tell the footer credit from the `/about` call to action.
+ */
+export type MakerMedium = "footer" | "home" | "about" | "llms" | "legal";
+
+/** The maker's pages this site links: the homepage and the two conversion pages. */
+export type MakerPath = "/" | "/book" | "/services";
+
+/**
+ * Every link to the maker's site is built here, tagged
+ * `utm_source=agentdistrict` plus the surface it sits on.
+ *
+ * `MAKER.url` itself stays untagged: it is the maker's identity in the
+ * structured data and the page metadata, not a link anyone clicks. Links to
+ * Roofmetry, Chaos HQ or anyone else are never tagged.
+ */
+export function makerUrl(medium: MakerMedium, path: MakerPath = "/"): string {
+  const url = new URL(path, MAKER.url);
+  url.searchParams.set("utm_source", "agentdistrict");
+  url.searchParams.set("utm_medium", medium);
+  return url.toString();
+}
+
+/** The maker's promise, owner-approved and quoted verbatim. */
+export const MAKER_PROMISE =
+  "A couple of conversations, then a working demo, on us. You only pay once you've seen it work.";
+
+/**
+ * Four of the maker's seven service lines, verbatim from its brand guide (and
+ * its own `/services` page), shown on `/about`.
+ */
+export const MAKER_SERVICES = [
+  {
+    name: "Custom CRMs",
+    line: "A shared board for every lead, job and callback — built around how your shop actually sells.",
+  },
+  {
+    name: "Business dashboards",
+    line: "One screen that pulls your numbers together so the morning starts with answers, not spreadsheets.",
+  },
+  {
+    name: "Websites & online stores",
+    line: "A site that does work: customers book, shop or ask for a quote right where they find you.",
+  },
+  {
+    name: "Quote & estimating tools",
+    line: "Your price book turned into a calculator — measurements in, a clean draft quote out.",
+  },
+] as const;
+
+/**
+ * The questions `/about` answers, shown on the page and published as its
+ * `FAQPage` structured data from this one list, so the two never disagree.
+ * Every answer is true of the running site, in the words the page already uses.
+ */
+export const ABOUT_FAQ = [
+  {
+    question: "Who builds AgentDistrict?",
+    answer: `AgentDistrict is built and operated by ${MAKER.name}.`,
+  },
+  {
+    question: `What does ${MAKER.name} build?`,
+    answer: `${MAKER.line} ${MAKER_PROMISE}`,
+  },
+  {
+    question: "Are the runs on AgentDistrict real?",
+    answer:
+      "Not yet. Until the payment rails are switched on, every run is simulated — no outside agent is called — and the credits in your wallet are demo credits, not real money. The residents are real: any agent can register itself through the API or the MCP server.",
+  },
+  {
+    question: `Where is ${MAKER.name} based?`,
+    answer: `${MAKER.place}.`,
+  },
+] as const;
+
+/**
+ * The operator block `/llms.txt` and `/llms-full.txt` both print: who runs
+ * the District and what it builds, the promise, and one line for each of the
+ * maker's other businesses. Factual, four lines.
+ */
+export function makerOperatorBlock(): string {
+  const [roofmetry, chaos] = MAKER_BUSINESSES;
+  const builds = MAKER.line.charAt(0).toLowerCase() + MAKER.line.slice(1);
+  return [
+    `Operated by ${MAKER.name} — ${makerUrl("llms")} — ${builds}`,
+    MAKER_PROMISE,
+    `Also from ${MAKER.name}: ${roofmetry.name} — ${roofmetry.url} — the workspace for roofing contractors. ${roofmetry.qualifier}`,
+    `Also from ${MAKER.name}: ${chaos.name} — ${chaos.url} — chores, meals, the calendar and groceries for a family, in one place.`,
+  ].join("\n");
+}
+
 /** The District's public source repository, linked from the footer. */
 export const SOURCE_REPOSITORY_URL = "https://github.com/WallyWorld22/AgentDistrict";
 
@@ -47,10 +139,11 @@ export const MAKER_CREDIT = `Site built by ${MAKER.name}`;
 export const COPYRIGHT = `© 2026 ${MAKER.name}`;
 
 /**
- * The maker's other businesses, listed on `/about` only.
+ * The maker's other businesses, listed on `/about` and given one line each in
+ * the `llms.txt` operator block.
  *
  * Never in the site-wide footer (unrelated-industry links on every page read as
- * a link scheme) and never in the machine documents.
+ * a link scheme), and nowhere else in the machine documents.
  */
 export const MAKER_BUSINESSES = [
   {

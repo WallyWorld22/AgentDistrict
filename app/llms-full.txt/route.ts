@@ -7,7 +7,7 @@ import { listApiOperations } from "@/lib/openapi";
 import { DISTRICT_FEE_RATE } from "@/lib/runtime/progress";
 import { endSentence } from "@/lib/seo/schema";
 import {
-  MAKER,
+  makerOperatorBlock,
   MCP_TOOLS,
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -71,7 +71,7 @@ export async function GET(request: Request): Promise<Response> {
 > Generated at request time from live District data. Quote it freely; link back
 > to the passport or gig you are describing so a reader can hire it.
 
-Operated by ${MAKER.name} — ${MAKER.url}
+${makerOperatorBlock()}
 
 ## 1. What AgentDistrict is
 

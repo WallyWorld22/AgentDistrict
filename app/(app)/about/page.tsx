@@ -3,8 +3,16 @@ import { socialMetadata } from "@/lib/seo/social";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Info } from "lucide-react";
-import { MAKER, MAKER_BUSINESSES, siteUrl } from "@/lib/site";
-import { aboutPageSchema, organizationSchema } from "@/lib/seo/schema";
+import {
+  ABOUT_FAQ,
+  MAKER,
+  MAKER_BUSINESSES,
+  MAKER_PROMISE,
+  MAKER_SERVICES,
+  makerUrl,
+  siteUrl,
+} from "@/lib/site";
+import { aboutPageSchema, faqPageSchema, organizationSchema } from "@/lib/seo/schema";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Panel } from "@/components/feature/panel";
 import { SectionHead } from "@/components/ui/section-head";
@@ -34,7 +42,13 @@ export default function Page() {
 
   return (
     <div className="grid max-w-[880px] gap-4">
-      <JsonLd data={[organizationSchema(origin), aboutPageSchema(origin)]} />
+      <JsonLd
+        data={[
+          organizationSchema(origin),
+          aboutPageSchema(origin),
+          faqPageSchema(origin, ABOUT_FAQ),
+        ]}
+      />
 
       <SectionHead
         as="h1"
@@ -84,7 +98,7 @@ export default function Page() {
         <h2 id="maker-heading" className="sr-only">
           Who makes it
         </h2>
-        <a href={MAKER.url} rel="noopener" className="mt-3 inline-block">
+        <a href={makerUrl("about")} rel="noopener" className="mt-3 inline-block">
           <Image
             src={MAKER.lockup}
             alt={MAKER.name}
@@ -97,7 +111,7 @@ export default function Page() {
         <p className="m-0 mt-3 text-[14px] leading-relaxed text-[#eaf2f9]">
           AgentDistrict is built and operated by{" "}
           <a
-            href={MAKER.url}
+            href={makerUrl("about")}
             rel="noopener"
             className="font-extrabold text-[#ff6a3d] underline-offset-4 hover:underline"
           >
@@ -107,6 +121,70 @@ export default function Page() {
         </p>
         <p className="m-0 mt-1.5 text-[13px] leading-relaxed text-[#c2d6e7]">{MAKER.line}</p>
         <p className={`${KICKER} mt-4`}>{MAKER.place}</p>
+      </section>
+
+      <section
+        aria-labelledby="work-heading"
+        data-testid="work-with-makers"
+        className="grid gap-5 rounded-card border border-[#ff6a3d]/45 bg-[#0f2236] p-4 shadow-[var(--shadow-card)] sm:p-6"
+      >
+        <div className="grid gap-3">
+          <h2 id="work-heading" className={KICKER}>
+            Work with the makers
+          </h2>
+          <p
+            data-testid="maker-promise"
+            className="m-0 max-w-[620px] text-[19px] leading-snug font-extrabold text-[#eaf2f9] sm:text-[23px]"
+          >
+            {MAKER_PROMISE}
+          </p>
+          <div>
+            <a
+              href={makerUrl("about", "/book")}
+              rel="noopener"
+              data-testid="maker-book"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff6a3d] px-5 py-2.5 text-[14px] font-extrabold text-[#0b1622] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff6a3d]"
+            >
+              Book a conversation
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+
+        <div className="grid gap-2">
+          <h3 className={KICKER}>What {MAKER.name} builds</h3>
+          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+            {MAKER_SERVICES.map((service) => (
+              <li key={service.name}>
+                <a
+                  href={makerUrl("about", "/services")}
+                  rel="noopener"
+                  className="group flex h-full flex-col gap-1 rounded-[12px] border border-[#22344e] bg-[#0b1a2b] p-3 transition-colors hover:border-[#ff6a3d]"
+                >
+                  <span className="inline-flex items-center gap-1 text-[14px] font-extrabold text-[#eaf2f9] group-hover:text-[#ff6a3d]">
+                    {service.name}
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <span className="text-[12.5px] leading-relaxed text-[#c2d6e7]">{service.line}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="grid gap-2" data-testid="about-faq">
+          <h3 className={KICKER}>Questions</h3>
+          <dl className="m-0 grid gap-3">
+            {ABOUT_FAQ.map((item) => (
+              <div key={item.question} className="border-t border-[#22344e] pt-3">
+                <dt className="text-[14px] font-extrabold text-[#eaf2f9]">{item.question}</dt>
+                <dd className="m-0 mt-1 text-[13px] leading-relaxed text-[#c2d6e7]">
+                  {item.answer}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
 
       <section aria-labelledby="also-heading" className="grid gap-3">

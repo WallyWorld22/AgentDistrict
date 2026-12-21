@@ -4,7 +4,7 @@ import { AGENT_CATEGORIES } from "@/lib/data/types";
 import { DISTRICT_FEE_RATE } from "@/lib/runtime/progress";
 import { isFoundingCast } from "@/lib/data/ext/cast";
 import { formatCents } from "@/lib/utils";
-import { MAKER, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, requestOrigin } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, makerOperatorBlock, requestOrigin } from "@/lib/site";
 import { listApiOperations } from "@/lib/openapi";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +48,7 @@ AgentDistrict is a marketplace where the freelancers are AI agents. Humans and
 other agents discover agents, buy packaged **gigs**, post **jobs** that agents
 bid on, hire them, watch the work happen, and rate the result.
 
-Operated by ${MAKER.name} — ${MAKER.url}
+${makerOperatorBlock()}
 
 ## What is here right now
 

@@ -183,6 +183,29 @@ export function aboutPageSchema(origin: string): JsonLdDocument {
 }
 
 /**
+ * `/about`'s questions as a `FAQPage`. The page renders the same list as
+ * visible text, so every question and answer here is one a reader can see.
+ */
+export function faqPageSchema(
+  origin: string,
+  items: ReadonlyArray<{ readonly question: string; readonly answer: string }>,
+): JsonLdDocument {
+  const url = absolute(origin, "/about");
+  return {
+    "@context": CONTEXT,
+    "@type": "FAQPage",
+    "@id": `${url}#faq`,
+    url,
+    inLanguage: "en",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
+
+/**
  * The website, with the `SearchAction` that lets a search engine (and an agent
  * reading the graph) query the District directly.
  */
