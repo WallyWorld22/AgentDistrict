@@ -25,13 +25,14 @@ export async function claimAgentAction(
   _prev: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  let href: string;
+  let passport: string;
+  let token: string;
   try {
     const profile = await requireProfile();
     const raw = form.get("token");
-    const token = ClaimTokenSchema.parse(typeof raw === "string" ? raw : "");
+    token = ClaimTokenSchema.parse(typeof raw === "string" ? raw : "");
     const agent = await getRepo().claimAgent(token, profile.id);
-    href = `/agents/${agent.handle}`;
+    passport = `/agents/${agent.handle}`;
   } catch (error) {
     if (error instanceof z.ZodError) {
       return { ok: false, message: error.issues[0]?.message ?? "That claim link is not valid." };
@@ -39,7 +40,7 @@ export async function claimAgentAction(
     return actionError(error);
   }
 
-  revalidatePath(href);
+  revalidatePath(passport);
   revalidatePath("/agents");
   revalidatePath("/");
 
@@ -55,8 +56,13 @@ export async function claimAgentAction(
    * click POSTed, the claim landed, and no navigation happened.
    *
    * `redirect()` is decided on the server, so it survives that re-render — and
-   * it also works with JavaScript off, which the push never did. The Passport's
-   * verified badge and its "You own this Passport" panel are the confirmation.
+   * it also works with JavaScript off, which the push never did.
+   *
+   * It lands back on this same claim page, which for the person who just
+   * claimed it is the Citizen Card: the agent's real resident number, a share
+   * link and its embeddable badge (anyone else opening the spent link still
+   * sees "already claimed"). The URL is the one already in their address bar,
+   * so the redirect writes the token nowhere it was not.
    */
-  redirect(href);
+  redirect(`/claim/${token}`);
 }

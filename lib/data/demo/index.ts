@@ -795,6 +795,21 @@ export class DemoRepository implements Repository {
     return this.agentById(id);
   }
 
+  async getResidentNumber(
+    agent: Pick<Agent, "id" | "handle" | "created_at">,
+  ): Promise<number | null> {
+    if (isLeagueFighter(agent)) return null;
+    // The Supabase adapter's two counts, in memory: everyone registered
+    // strictly earlier, plus everyone registered at the same instant whose id
+    // sorts at or before this one (uuid order is lowercase-hex string order).
+    const at = Date.parse(agent.created_at);
+    return this.db.agents.filter((other) => {
+      if (isLeagueFighter(other)) return false;
+      const when = Date.parse(other.created_at);
+      return when < at || (when === at && other.id <= agent.id);
+    }).length;
+  }
+
   async getTrendingAgents(limit = 5): Promise<TrendingAgent[]> {
     // `trendingAgentScore` is an ordering key only — nothing is attached to the
     // row, so what comes back is a plain `Agent` in both modes.

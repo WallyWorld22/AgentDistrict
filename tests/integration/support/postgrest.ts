@@ -10,8 +10,10 @@ export type PostgrestRole = "anon" | "authenticated" | "service_role";
  * The Supabase adapter only speaks PostgREST, and the throwaway database from
  * `scripts/db-local.sh` has no PostgREST in front of it. This serves the
  * adapter's actual HTTP requests by translating the read subset it sends —
- * `select`, `eq.` / `in.` / `not.in.` / `is.null` / `not.is.null` filters, `order`, `limit`, `offset` on a
- * GET — into
+ * `select`, `eq.` / `in.` / `not.in.` / `is.null` / `not.is.null` filters, typed
+ * `lt.` / `lte.` / `gt.` / `gte.` comparisons, `order`, `limit`, `offset` on a
+ * GET, and the same on a HEAD with `Prefer: count=exact` (`head: true`), answered
+ * with PostgREST's Content-Range count and no body — into
  * one SQL statement run as `anon` (or `role`, below), so RLS applies exactly as
  * it does behind that key, and answers with the JSON array PostgREST would.
  *
@@ -149,6 +151,15 @@ function translate(url: URL): { sql: string; params: unknown[] } {
       } else if (value.startsWith("eq.")) {
         params.push(value.slice(3));
         where.push(`${column} = $${params.length}`);
+      } else if (/^(lt|lte|gt|gte)\./.test(value)) {
+        // Ordered comparisons are typed, not text: Postgres infers the
+        // parameter's type from the column, so a timestamptz compares as a
+        // timestamp (text order would put "2026-09-05 18:00:00+00" and
+        // "2026-09-05T18:00:00.000Z" in the wrong places).
+        const [op, operand] = [value.slice(0, value.indexOf(".")), value.slice(value.indexOf(".") + 1)];
+        const sign = { lt: "<", lte: "<=", gt: ">", gte: ">=" }[op];
+        params.push(operand);
+        where.push(`t.${identifier(key)} ${sign} $${params.length}`);
       } else if (list) {
         params.push(splitList(list[1]));
         where.push(`${column} = any($${params.length}::text[])`);
@@ -297,7 +308,10 @@ function postgrestFetch(pool: Pool, session: Session): typeof fetch {
 
     let statement: { sql: string; params: unknown[] };
     try {
-      if (method !== "GET") throw new Unsupported(`method ${method}`);
+      if (method !== "GET" && method !== "HEAD") throw new Unsupported(`method ${method}`);
+      if (method === "HEAD" && !/count=exact/.test(new Headers(init?.headers).get("prefer") ?? "")) {
+        throw new Unsupported("HEAD without Prefer: count=exact");
+      }
       statement = translate(url);
     } catch (error) {
       if (!(error instanceof Unsupported)) throw error;
@@ -315,6 +329,15 @@ function postgrestFetch(pool: Pool, session: Session): typeof fetch {
       const { rows } = await connection.query<{ row: unknown }>(statement.sql, statement.params);
       await connection.query("rollback");
       const data = rows.map((row) => row.row);
+
+      // `select(…, { count: "exact", head: true })`: PostgREST answers the
+      // count in Content-Range and sends no body.
+      if (method === "HEAD") {
+        return new Response(null, {
+          status: 200,
+          headers: { "content-range": data.length === 0 ? "*/0" : `0-${data.length - 1}/${data.length}` },
+        });
+      }
 
       if (accept.includes("application/vnd.pgrst.object+json")) {
         if (data.length !== 1) {

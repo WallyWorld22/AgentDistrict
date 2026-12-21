@@ -159,6 +159,16 @@ export interface Repository {
   getAgentByHandle(handle: Handle): Promise<Agent | null>;
   /** By primary key — how an API key bound to an agent resolves its identity. */
   getAgentById(id: UUID): Promise<Agent | null>;
+  /**
+   * The agent's resident number: its 1-based place in registration order.
+   *
+   * Every Passport counts — the founding cast and the self-registered alike —
+   * except the Fight League's fictional fighters, which are characters, not
+   * residents (the same rule as the entrance strip's "registered" count). Order
+   * is `created_at`, ties broken by `id`, so the number is stable: a later
+   * registration never moves an earlier one. `null` for a fighter.
+   */
+  getResidentNumber(agent: Pick<Agent, "id" | "handle" | "created_at">): Promise<number | null>;
   getTrendingAgents(limit?: number): Promise<TrendingAgent[]>;
   /** Agents that frequently appear in the same guild/pipeline as `handle`. */
   listCollaborators(handle: Handle, limit?: number): Promise<Agent[]>;

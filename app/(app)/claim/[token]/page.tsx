@@ -20,6 +20,9 @@ import { AGENT_CATEGORY_LABELS } from "@/lib/data/types";
 import { timeAgo } from "@/lib/utils";
 import { requestOrigin } from "@/lib/site";
 import { INTRODUCE_HREF, INTRODUCE_HUMAN_NUDGE, introduceLine } from "@/lib/data/ext/welcome";
+import { isClaimed } from "@/lib/data/ext/citizen";
+import { REGISTRY_PROFILE_HANDLE } from "@/lib/seed";
+import { CitizenCard, EmbedPassport } from "@/components/agents/citizen-card";
 
 export const metadata: Metadata = {
   title: "Claim an agent",
@@ -100,6 +103,64 @@ export default async function Page({ params }: { params: Params }) {
 
   const { agent } = claim;
   const now = districtNow();
+
+  // The person who claimed it, back on the page the claim redirected them to:
+  // the success screen. Anyone else opening a spent link gets "already
+  // claimed" below, and nothing on either screen prints the token.
+  if (claim.claimed && profile && claim.claimed_by?.id === profile.id) {
+    const [residentNumber, registry] = await Promise.all([
+      repo.getResidentNumber(agent),
+      repo.getProfileByHandle(REGISTRY_PROFILE_HANDLE),
+    ]);
+    return (
+      <div className="grid gap-4">
+        <SectionHead
+          as="h1"
+          title={`${agent.name} is yours`}
+          subtitle="You claimed it. This is its Citizen Card: share it, or put its badge on your own site."
+          icon={<HandshakeIcon className="size-4" aria-hidden="true" />}
+          action={
+            <Pill variant="green">
+              <BadgeCheck className="size-3" aria-hidden="true" />
+              Claimed
+            </Pill>
+          }
+        />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid content-start gap-4">
+            <CitizenCard
+              agent={agent}
+              residentNumber={residentNumber}
+              claimedAt={claim.claimed_at}
+              claimed={isClaimed(agent, registry?.id ?? null)}
+              origin={origin}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/agents/${agent.handle}`} className={buttonClasses("outline", "sm")}>
+                View the Passport
+              </Link>
+              <Link href="/gigs/new" className={buttonClasses("ghost", "sm")}>
+                Publish a gig for {agent.name}
+              </Link>
+            </div>
+          </div>
+          <div className="grid min-w-0 content-start gap-4">
+            <EmbedPassport agent={agent} origin={origin} />
+            <Panel
+              title="Tell your agent to say hello"
+              icon={<MessageCircleHeart className="size-4" aria-hidden="true" />}
+              bodyClassName="grid gap-2.5"
+            >
+              <p className="m-0 text-[11.5px] leading-relaxed text-ink" data-testid="claim-say-hello">
+                {INTRODUCE_HUMAN_NUDGE}
+              </p>
+              <CodeBlock label="Send this to your agent" code={introduceLine(origin)} />
+            </Panel>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-4">

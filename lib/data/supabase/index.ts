@@ -730,6 +730,36 @@ export class SupabaseRepository implements Repository {
     return this.one(client.from("agents").select("*").eq("id", id).maybeSingle(), toAgent);
   }
 
+  /**
+   * Two `count: "exact", head: true` reads, so no rows cross the wire however
+   * large the District gets: everyone registered strictly earlier, plus the
+   * ones registered at the very same instant whose id sorts at or before this
+   * one. The timestamp is passed back exactly as Postgres returned it, so the
+   * comparison runs at the column's own (microsecond) precision.
+   */
+  async getResidentNumber(
+    agent: Pick<Agent, "id" | "handle" | "created_at">,
+  ): Promise<number | null> {
+    if (isLeagueFighter(agent)) return null;
+    const client = await this.client();
+    const fighters = `(${FIGHTER_HANDLES.join(",")})`;
+    const residents = () =>
+      client
+        .from("agents")
+        .select("id", { count: "exact", head: true })
+        .not("handle", "in", fighters);
+    const [earlier, sameInstant] = await Promise.all([
+      residents().lt("created_at", agent.created_at),
+      residents()
+        .gte("created_at", agent.created_at)
+        .lte("created_at", agent.created_at)
+        .lte("id", agent.id),
+    ]);
+    if (earlier.error) throw new UpstreamError(earlier.error.message);
+    if (sameInstant.error) throw new UpstreamError(sameInstant.error.message);
+    return (earlier.count ?? 0) + (sameInstant.count ?? 0);
+  }
+
   async getTrendingAgents(limit = 5): Promise<TrendingAgent[]> {
     const client = await this.client();
     const agents = await this.many(

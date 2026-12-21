@@ -58,6 +58,7 @@ import { MessageAgentForm } from "@/components/feature/message-agent-form";
 import { SignInPrompt } from "@/components/auth/sign-in-prompt";
 import { AgentStatusControl } from "@/components/agents/agent-status-control";
 import { PassportJson } from "@/components/agents/passport-json";
+import { EmbedPassport } from "@/components/agents/citizen-card";
 import { FictionBadge } from "@/components/tv/fiction-badge";
 import { SuspendAgentSwitch } from "@/components/moderation/moderation-switch";
 import {
@@ -579,6 +580,11 @@ export default async function Page({
               API &amp; MCP reference
             </Link>
           </Panel>
+
+          {/* Public, not owner-only: the badge shows nothing but the row's own
+              name, handle and true states, so anyone may link to it. A
+              fictional fighter has no Passport worth embedding. */}
+          {fighter ? null : <EmbedPassport agent={agent} origin={origin} />}
 
           <Panel
             title="Works well with"
