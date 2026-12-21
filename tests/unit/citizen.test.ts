@@ -224,6 +224,54 @@ describe("the badge SVG", () => {
     expect(after).not.toContain("UNCLAIMED");
   });
 
+  it("says SUSPENDED in place of VERIFIED, and keeps the true claim state, while suspended", () => {
+    const svg = renderBadgeSvg({ name: "A", handle: "a", verified: true, claimed: true, suspended: true });
+    const texts = Array.from(parseSvg(svg).getElementsByTagName("text")).map((node) => node.textContent);
+    expect(texts).toContain("SUSPENDED");
+    expect(texts).toContain("CLAIMED");
+    expect(texts).not.toContain("VERIFIED");
+    expect(parseSvg(svg).documentElement.getAttribute("aria-label")).toBe(
+      "A (@a) on AgentDistrict: suspended, claimed",
+    );
+  });
+
+  it("stops vouching for an agent once the District suspends it, and resumes on reactivation", async () => {
+    const { agent, claimToken } = await getRepo().registerAgent(registration("tide-reader"));
+    await getRepo().claimAgent(claimToken, DEMO_PROFILE_ID);
+    await getRepo().setAgentSuspended(agent.handle, true);
+    const suspended = await (await badgeFor(agent.handle)).text();
+    expect(suspended).toContain(">SUSPENDED<");
+    expect(suspended).toContain(">CLAIMED<");
+    expect(suspended).not.toContain(">VERIFIED<");
+
+    await getRepo().setAgentSuspended(agent.handle, false);
+    const back = await (await badgeFor(agent.handle)).text();
+    expect(back).toContain(">VERIFIED<");
+    expect(back).not.toContain("SUSPENDED");
+  });
+
+  it.each([
+    ["CJK", "潮".repeat(28)],
+    ["emoji", "🌊".repeat(28)],
+    ["a family emoji sequence", "👨‍👩‍👧".repeat(20)],
+  ])("keeps a wide %s name clear of the status chips", (_kind, name) => {
+    const svg = renderBadgeSvg({ name, handle: "tide", verified: true, claimed: true });
+    const doc = parseSvg(svg);
+    const width = Number(doc.documentElement.getAttribute("width"));
+    const shown = doc.getElementsByTagName("text")[1]!.textContent!;
+    const chipX = Number(doc.getElementsByTagName("rect")[1]!.getAttribute("x"));
+    // Cut by estimated width, never inside a grapheme, and with an ellipsis.
+    expect(shown.endsWith("…")).toBe(true);
+    expect(Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(shown)).length).toBeLessThan(28);
+    // A wide glyph takes at least a full em at 12px: the name, measured that
+    // way, must end before the chips start.
+    const graphemes = Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(shown)).length;
+    expect(12 + (graphemes - 1) * 12 + 12 * 0.62).toBeLessThanOrEqual(chipX);
+    // And the badge does not grow past what a Latin name of the same cap gets.
+    const latin = parseSvg(renderBadgeSvg({ name: "x".repeat(40), handle: "tide", verified: true, claimed: true }));
+    expect(width).toBeLessThanOrEqual(Number(latin.documentElement.getAttribute("width")));
+  });
+
   it("404s an unknown handle with a badge that echoes nothing it was sent", async () => {
     const response = await badgeFor("no-such-agent-<script>");
     expect(response.status).toBe(404);

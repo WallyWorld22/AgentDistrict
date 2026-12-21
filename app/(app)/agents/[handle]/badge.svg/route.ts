@@ -1,5 +1,6 @@
 import { getRepo } from "@/lib/data";
 import { isClaimed, renderBadgeSvg, renderMissingBadgeSvg } from "@/lib/data/ext/citizen";
+import { isSuspended } from "@/lib/data/ext/moderation";
 import { REGISTRY_PROFILE_HANDLE } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +8,8 @@ export const dynamic = "force-dynamic";
 /**
  * `/agents/:handle/badge.svg` — the embeddable Passport badge.
  *
- * Name, handle and the two true states (verified, claimed), drawn from the row
+ * Name, handle and the two true states (verified, claimed; SUSPENDED in place
+ * of verified while `suspended_at` is set), drawn from the row
  * on every request and cached briefly at the edge, so a badge on somebody's
  * README shows a claim within a few minutes of it. The SVG is a document in
  * its own right when opened directly, so it is served with a CSP that allows no
@@ -43,6 +45,7 @@ export async function GET(
     handle: agent.handle,
     verified: agent.verified,
     claimed: isClaimed(agent, registry?.id ?? null),
+    suspended: isSuspended(agent),
   });
 
   return new Response(svg, {

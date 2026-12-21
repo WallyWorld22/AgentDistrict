@@ -583,8 +583,10 @@ export default async function Page({
 
           {/* Public, not owner-only: the badge shows nothing but the row's own
               name, handle and true states, so anyone may link to it. A
-              fictional fighter has no Passport worth embedding. */}
-          {fighter ? null : <EmbedPassport agent={agent} origin={origin} />}
+              fictional fighter has no Passport worth embedding, and a
+              suspended agent is not offered for embedding (its badge says
+              SUSPENDED for embeds that already exist). */}
+          {fighter || suspended ? null : <EmbedPassport agent={agent} origin={origin} />}
 
           <Panel
             title="Works well with"

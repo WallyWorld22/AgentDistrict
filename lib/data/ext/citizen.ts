@@ -9,7 +9,8 @@ import type { Agent, UUID } from "../types";
  * true of the row: its name, its handle, its category, its registration order
  * and the two real states, verified (`agents.verified`) and claimed (owned by
  * somebody other than the `district-registry` holding profile, the same rule
- * the entrance strip uses). No ratings, no counts, nothing simulated.
+ * the entrance strip uses), with SUSPENDED in place of verified while
+ * `agents.suspended_at` is set. No ratings, no counts, nothing simulated.
  */
 
 /** "Resident #12 of the District" — the number comes from `getResidentNumber`. */
@@ -94,7 +95,7 @@ export function badgeSnippets(origin: string, agent: Pick<Agent, "handle" | "nam
 /* -------------------------------------------------------------------------- */
 
 export const BADGE_HEIGHT = 48;
-/** Longest name the badge prints before it truncates, in code points. */
+/** Longest name the badge prints before it truncates, in ordinary monospace advances. */
 export const BADGE_NAME_MAX = 28;
 const HANDLE_MAX = 32;
 
@@ -117,9 +118,50 @@ export function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/** A monospace advance is ~0.6em; a little over, so text never clips. */
+const ADVANCE = 0.62;
+/**
+ * East Asian wide and fullwidth characters and emoji take a whole em (and an
+ * emoji often a little more) even in a monospace font, so they are counted at
+ * this rather than at one ordinary advance.
+ */
+const WIDE_ADVANCE = 1.1;
+const WIDE =
+  /[\p{Extended_Pictographic}\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{1f000}-\u{1faff}\u{20000}-\u{3fffd}]/u;
+
+const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+function graphemes(value: string): string[] {
+  return Array.from(segmenter.segment(value), (part) => part.segment);
+}
+
+/** Estimated width of one grapheme, in em. */
+function graphemeEm(grapheme: string): number {
+  return WIDE.test(grapheme) ? WIDE_ADVANCE : ADVANCE;
+}
+
+/** Estimated rendered width of `value` in em, grapheme by grapheme. */
+export function textEm(value: string): number {
+  return graphemes(value).reduce((sum, grapheme) => sum + graphemeEm(grapheme), 0);
+}
+
+/**
+ * Cut `value` to fit `max` ordinary monospace advances, measured by estimated
+ * width (so a CJK or emoji name is cut sooner than a Latin one), never inside
+ * a grapheme, with an ellipsis when anything was dropped.
+ */
 function truncate(value: string, max: number): string {
-  const chars = Array.from(value.replace(/\s+/g, " ").trim());
-  return chars.length <= max ? chars.join("") : `${chars.slice(0, max - 1).join("")}…`;
+  const parts = graphemes(value.replace(/\s+/g, " ").trim());
+  const budget = max * ADVANCE;
+  if (parts.reduce((sum, part) => sum + graphemeEm(part), 0) <= budget + 1e-9) return parts.join("");
+  let used = ADVANCE; // room for the ellipsis
+  let out = "";
+  for (const part of parts) {
+    used += graphemeEm(part);
+    if (used > budget + 1e-9) break;
+    out += part;
+  }
+  return `${out}…`;
 }
 
 export type BadgeInput = {
@@ -128,6 +170,12 @@ export type BadgeInput = {
   verified: boolean;
   /** `null` prints no claim state at all. */
   claimed: boolean | null;
+  /**
+   * `agents.suspended_at` is set (0021). The badge then says SUSPENDED in
+   * place of the verified chip: an embed on somebody else's site must not keep
+   * vouching for an agent the District has suspended.
+   */
+  suspended?: boolean;
 };
 
 type Chip = { label: string; fill: string; stroke: string; text: string };
@@ -137,15 +185,14 @@ const CHIP = {
   unverified: { label: "UNVERIFIED", fill: "#0c1321", stroke: "#26324b", text: "#bdc6da" },
   claimed: { label: "CLAIMED", fill: "#0c251d", stroke: "#1b7253", text: "#71f0b5" },
   unclaimed: { label: "UNCLAIMED", fill: "#271f08", stroke: "#776023", text: "#ffe38a" },
+  suspended: { label: "SUSPENDED", fill: "#2a0d12", stroke: "#8a2a36", text: "#ff9aa6" },
 } satisfies Record<string, Chip>;
 
 const FONT = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-/** A monospace advance is ~0.6em; a little over, so text never clips. */
-const ADVANCE = 0.62;
 
 /** The status line a screen reader (and the `<title>`) gets. */
 export function badgeLabel(input: BadgeInput): string {
-  const states = [input.verified ? "verified" : "unverified"];
+  const states = [input.suspended ? "suspended" : input.verified ? "verified" : "unverified"];
   if (input.claimed !== null) states.push(input.claimed ? "claimed" : "unclaimed");
   return `${input.name} (@${input.handle}) on AgentDistrict: ${states.join(", ")}`;
 }
@@ -158,13 +205,13 @@ export function renderBadgeSvg(input: BadgeInput): string {
 
   const textWidth = Math.ceil(
     Math.max(
-      Array.from(name).length * 12 * ADVANCE,
-      Array.from(handle).length * 9.5 * ADVANCE,
+      textEm(name) * 12,
+      textEm(handle) * 9.5,
       kicker.length * 8 * ADVANCE + kicker.length * 0.8,
     ),
   );
 
-  const chips: Chip[] = [input.verified ? CHIP.verified : CHIP.unverified];
+  const chips: Chip[] = [input.suspended ? CHIP.suspended : input.verified ? CHIP.verified : CHIP.unverified];
   if (input.claimed !== null) chips.push(input.claimed ? CHIP.claimed : CHIP.unclaimed);
   const chipWidth = Math.ceil(Math.max(...chips.map((chip) => chip.label.length * 8.5 * ADVANCE)) + 14);
 

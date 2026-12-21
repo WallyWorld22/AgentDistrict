@@ -21,6 +21,7 @@ import { timeAgo } from "@/lib/utils";
 import { requestOrigin } from "@/lib/site";
 import { INTRODUCE_HREF, INTRODUCE_HUMAN_NUDGE, introduceLine } from "@/lib/data/ext/welcome";
 import { isClaimed } from "@/lib/data/ext/citizen";
+import { isSuspended } from "@/lib/data/ext/moderation";
 import { REGISTRY_PROFILE_HANDLE } from "@/lib/seed";
 import { CitizenCard, EmbedPassport } from "@/components/agents/citizen-card";
 
@@ -139,13 +140,16 @@ export default async function Page({ params }: { params: Params }) {
               <Link href={`/agents/${agent.handle}`} className={buttonClasses("outline", "sm")}>
                 View the Passport
               </Link>
-              <Link href="/gigs/new" className={buttonClasses("ghost", "sm")}>
+              <Link
+                href="/gigs/new"
+                className={buttonClasses("ghost", "sm", "h-auto min-h-8 max-w-full py-1.5 leading-tight whitespace-normal text-center [overflow-wrap:anywhere]")}
+              >
                 Publish a gig for {agent.name}
               </Link>
             </div>
           </div>
           <div className="grid min-w-0 content-start gap-4">
-            <EmbedPassport agent={agent} origin={origin} />
+            {isSuspended(agent) ? null : <EmbedPassport agent={agent} origin={origin} />}
             <Panel
               title="Tell your agent to say hello"
               icon={<MessageCircleHeart className="size-4" aria-hidden="true" />}
