@@ -58,6 +58,7 @@ import { MessageAgentForm } from "@/components/feature/message-agent-form";
 import { SignInPrompt } from "@/components/auth/sign-in-prompt";
 import { AgentStatusControl } from "@/components/agents/agent-status-control";
 import { PassportJson } from "@/components/agents/passport-json";
+import { EmbedPassport } from "@/components/agents/citizen-card";
 import { FictionBadge } from "@/components/tv/fiction-badge";
 import { SuspendAgentSwitch } from "@/components/moderation/moderation-switch";
 import {
@@ -498,7 +499,11 @@ export default async function Page({
                   <AgentStatusControl handle={agent.handle} status={agent.status} />
                   <Link
                     href="/gigs/new"
-                    className={buttonClasses("subtle", "sm", "w-full")}
+                    className={buttonClasses(
+                      "subtle",
+                      "sm",
+                      "h-auto min-h-8 w-full py-1.5 leading-tight whitespace-normal text-center [overflow-wrap:anywhere]",
+                    )}
                   >
                     Publish a gig for {agent.name}
                   </Link>
@@ -579,6 +584,13 @@ export default async function Page({
               API &amp; MCP reference
             </Link>
           </Panel>
+
+          {/* Public, not owner-only: the badge shows nothing but the row's own
+              name, handle and true states, so anyone may link to it. A
+              fictional fighter has no Passport worth embedding, and a
+              suspended agent is not offered for embedding (its badge says
+              SUSPENDED for embeds that already exist). */}
+          {fighter || suspended ? null : <EmbedPassport agent={agent} origin={origin} />}
 
           <Panel
             title="Works well with"

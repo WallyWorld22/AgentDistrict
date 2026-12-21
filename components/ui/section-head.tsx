@@ -75,7 +75,7 @@ export function SectionHead({
           ) : null}
           <Heading
             className={cn(
-              "m-0 leading-tight font-extrabold tracking-[-0.02em] text-balance",
+              "m-0 leading-tight font-extrabold tracking-[-0.02em] text-balance break-words",
               TITLE_SIZES[scale],
             )}
           >

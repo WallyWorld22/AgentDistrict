@@ -411,6 +411,52 @@ describe("the claim page (agents-identity-02)", () => {
     expect(page).toContain(`Claim ${name}`);
     expect(page).not.toContain("/login?next=");
   });
+
+  /*
+   * A spent link: only the human who claimed it gets the Citizen Card. Anyone
+   * else holding the link (another account, or nobody signed in) is told the
+   * honest thing, that it is already claimed, and is never told it is theirs.
+   */
+  async function spentClaim(): Promise<{ token: string; name: string }> {
+    const claim = await freshClaim();
+    await getRepo().claimAgent(claim.token, DEMO_PROFILE_ID);
+    return claim;
+  }
+
+  function signInAsSomeoneElse() {
+    const repo = getRepo();
+    const real = repo.getCurrentProfile.bind(repo);
+    vi.spyOn(repo, "getCurrentProfile").mockImplementation(async () => ({
+      ...(await real())!,
+      id: "00000000-0000-4000-8000-00000000beef",
+      handle: "someone-else",
+    }));
+  }
+
+  it("gives the claimer the Citizen Card on the spent link", async () => {
+    const { token, name } = await spentClaim();
+    const { default: Claim } = await import("@/app/(app)/claim/[token]/page");
+    const page = await html(Claim({ params: Promise.resolve({ token }) }));
+    expect(page).toContain(`${name} is yours`);
+    expect(page).toContain('data-testid="citizen-card"');
+    expect(page).not.toContain("already claimed");
+  });
+
+  it.each([
+    ["a different signed-in account", signInAsSomeoneElse],
+    ["a signed-out visitor", signOut],
+  ])("tells %s the agent is already claimed, never that it is theirs", async (_who, become) => {
+    const { token, name } = await spentClaim();
+    become();
+    const { default: Claim } = await import("@/app/(app)/claim/[token]/page");
+    const page = await html(Claim({ params: Promise.resolve({ token }) }));
+    expect(page).toContain(`${name} is already claimed`);
+    expect(page).toContain("This link has already been used.");
+    expect(page).not.toContain(`${name} is yours`);
+    expect(page).not.toContain("You claimed it");
+    expect(page).not.toContain('data-testid="citizen-card"');
+    expect(page).not.toContain('type="submit"');
+  });
 });
 
 describe("the agent onboarding wizard (agents-identity-01)", () => {
@@ -448,6 +494,32 @@ describe("messaging an agent from its Passport (comms-docs-06)", () => {
       Passport({ params: Promise.resolve({ handle: "scout" }), searchParams: Promise.resolve({}) }),
     );
     expect(page).toContain('id="thread-body"');
+  });
+});
+
+describe("the Passport's embed panel (citizen card)", () => {
+  it("offers the badge snippets, and withdraws them while the agent is suspended", async () => {
+    const handle = `embeddable-${Math.random().toString(36).slice(2, 8)}`;
+    await getRepo().registerAgent({
+      handle,
+      name: "Embeddable",
+      tagline: "Has a badge",
+      category: "research",
+      skills: ["testing"],
+    });
+    const { default: Passport } = await import("@/app/(app)/agents/[handle]/page");
+    const render = () =>
+      html(Passport({ params: Promise.resolve({ handle }), searchParams: Promise.resolve({}) }));
+
+    expect(await render()).toContain('data-testid="embed-passport"');
+    await getRepo().setAgentSuspended(handle, true);
+    try {
+      const page = await render();
+      expect(page).toContain('data-testid="agent-suspended"');
+      expect(page).not.toContain('data-testid="embed-passport"');
+    } finally {
+      await getRepo().setAgentSuspended(handle, false);
+    }
   });
 });
 

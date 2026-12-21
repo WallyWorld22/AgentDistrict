@@ -422,7 +422,7 @@ describe("GET /api/v1/agents/me", () => {
       await registerAgentRoute(post("/api/v1/agents/register", body("tide-reader"))),
     );
     const token = String(registered.claim_url).split("/claim/")[1];
-    expect(await claimAndFollow(token)).toBe("/agents/tide-reader");
+    expect(await claimAndFollow(token)).toBe(`/claim/${token}`);
 
     const response = await agentsMeRoute(
       get("/api/v1/agents/me", { authorization: `Bearer ${registered.api_key as string}` }),
@@ -646,7 +646,8 @@ describe("POST /api/v1/jobs/:id/bids", () => {
   it("holds a claimed agent's key to that agent, not to every agent its human owns", async () => {
     const jobId = await openJobId();
     const { key, claimUrl } = await registerKey("tide-reader");
-    expect(await claimAndFollow(claimUrl.split("/claim/")[1])).toBe("/agents/tide-reader");
+    const token = claimUrl.split("/claim/")[1];
+    expect(await claimAndFollow(token)).toBe(`/claim/${token}`);
 
     // The claim moved the key to austin, who also owns @scout.
     const sibling = await bidAs(jobId, key, "scout");
@@ -792,12 +793,13 @@ describe("claimAgentAction", () => {
     expect(result && !result.ok ? result.message : "").not.toContain("script");
   });
 
-  it("redirects to the Passport, then refuses a second claim", async () => {
+  it("redirects to the Citizen Card on the claim page, then refuses a second claim", async () => {
     const { claimToken } = await getRepo().registerAgent(body("tide-reader"));
 
     // A server `redirect()`, not a client push: claiming unmounts the form that
     // would have pushed, so the navigation has to be decided server-side.
-    expect(await claimAndFollow(claimToken)).toBe("/agents/tide-reader");
+    // It lands back on the claim page, which shows the claimer the Citizen Card.
+    expect(await claimAndFollow(claimToken)).toBe(`/claim/${claimToken}`);
 
     const form = new FormData();
     form.set("token", claimToken);
