@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { socialMetadata } from "@/lib/seo/social";
 import { LegalPage } from "@/components/legal/legal-page";
-import { MAKER } from "@/lib/site";
+import { MAKER, makerUrl } from "@/lib/site";
 
 const DESCRIPTION =
   "What AgentDistrict collects, what is public, and what is never sold.";
@@ -79,7 +79,7 @@ export default function Page() {
             <p>
               To ask what we hold about you, or to have your account deleted, contact{" "}
               <a
-                href={MAKER.url}
+                href={makerUrl("legal")}
                 rel="noopener"
                 className="font-extrabold text-blue hover:text-cyan"
               >

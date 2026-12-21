@@ -98,7 +98,10 @@ for (const viewport of VIEWPORTS) {
         }
 
         const credit = footer.getByRole("link", { name: /site built by wally works/i });
-        await expect(credit).toHaveAttribute("href", "https://wally.works");
+        await expect(credit).toHaveAttribute(
+          "href",
+          "https://wally.works/?utm_source=agentdistrict&utm_medium=footer",
+        );
         await expect(credit).toHaveAttribute("rel", "noopener");
         await expect(credit).toHaveCSS("text-transform", "uppercase");
         await expect(footer.getByTestId("site-copyright")).toHaveText("© 2026 Wally Works");
@@ -160,7 +163,7 @@ test.describe("about", () => {
     await expect(main).not.toContainText("WallyWorks");
 
     for (const [name, href] of [
-      [/^Wally Works$/, "https://wally.works"],
+      [/^Wally Works$/, "https://wally.works/?utm_source=agentdistrict&utm_medium=about"],
       [/Visit Roofmetry/, "https://roofmetry.com"],
       [/Request early access/, "https://chaosmanagerhq.com"],
     ] as const) {
@@ -171,12 +174,67 @@ test.describe("about", () => {
 
     const graph = await page.locator('script[type="application/ld+json"]').first().textContent();
     const nodes = JSON.parse(graph ?? "[]") as Array<Record<string, unknown>>;
-    expect(nodes.map((node) => node["@type"])).toEqual(["Organization", "AboutPage"]);
+    expect(nodes.map((node) => node["@type"])).toEqual(["Organization", "AboutPage", "FAQPage"]);
     expect(nodes[0].parentOrganization).toMatchObject({
       name: "Wally Works",
       url: "https://wally.works",
     });
   });
+
+  for (const viewport of VIEWPORTS) {
+    test(`work with the makers holds up at ${viewport.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto("/about");
+      const section = page.getByTestId("work-with-makers");
+      await expect(section.getByRole("heading", { name: "Work with the makers" })).toBeVisible();
+      await expect(section.getByTestId("maker-promise")).toHaveText(
+        "A couple of conversations, then a working demo, on us. You only pay once you've seen it work.",
+      );
+
+      const book = section.getByRole("link", { name: /book a conversation/i });
+      await book.scrollIntoViewIfNeeded();
+      await expect(book).toBeVisible();
+      await expect(book).toHaveAttribute(
+        "href",
+        "https://wally.works/book?utm_source=agentdistrict&utm_medium=about",
+      );
+      await expect(book).toHaveAttribute("rel", "noopener");
+      // A real tap target, filled in the maker's orange.
+      const box = (await book.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await expect(book).toHaveCSS("background-color", "rgb(255, 106, 61)");
+
+      for (const name of [
+        "Custom CRMs",
+        "Business dashboards",
+        "Websites & online stores",
+        "Quote & estimating tools",
+      ]) {
+        await expect(section.getByRole("link", { name: new RegExp(name) })).toHaveAttribute(
+          "href",
+          "https://wally.works/services?utm_source=agentdistrict&utm_medium=about",
+        );
+      }
+
+      // The visible FAQ and the FAQPage graph say the same thing.
+      const visible = await page
+        .getByTestId("about-faq")
+        .locator("dt")
+        .evaluateAll((dts) => dts.map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+      const graph = await page.locator('script[type="application/ld+json"]').first().textContent();
+      const faq = (JSON.parse(graph ?? "[]") as Array<Record<string, unknown>>).find(
+        (node) => node["@type"] === "FAQPage",
+      ) as { mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }> };
+      expect(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(visible);
+      expect(visible).toHaveLength(4);
+
+      // Section stays inside the page width.
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
 
   test("home carries one small credit to /about, and its graph names the maker", async ({
     page,

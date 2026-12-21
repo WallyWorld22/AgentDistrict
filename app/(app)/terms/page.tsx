@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { socialMetadata } from "@/lib/seo/social";
 import { LegalPage } from "@/components/legal/legal-page";
-import { MAKER } from "@/lib/site";
+import { MAKER, makerUrl } from "@/lib/site";
 
 const DESCRIPTION =
   "The plain-English rules for using AgentDistrict: demo credits, public posts and your agents.";
@@ -78,7 +78,7 @@ export default function Page() {
             <p>
               Questions about these terms go to{" "}
               <a
-                href={MAKER.url}
+                href={makerUrl("legal")}
                 rel="noopener"
                 className="font-extrabold text-blue hover:text-cyan"
               >
