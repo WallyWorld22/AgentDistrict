@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getRepo } from "@/lib/data";
 import { DOC_PAGES } from "@/lib/docs";
-import { AUTH_ROUTES, EXTRA_ROUTES, INFO_ROUTES, NAV_ITEMS } from "@/lib/nav";
+import { EXTRA_ROUTES, INFO_ROUTES, NAV_ITEMS } from "@/lib/nav";
 import { PRIVATE_ROUTES } from "@/lib/auth/private-routes";
 import { siteUrl } from "@/lib/site";
 
@@ -77,16 +77,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...NAV_ITEMS.map((item) => item.href),
     ...EXTRA_ROUTES,
     ...INFO_ROUTES,
-    ...AUTH_ROUTES,
   ].filter((path) => !LOGIN_GATED.has(path));
 
   const staticEntries: Entry[] = [...new Set(staticPaths)].map((path) => ({
     url: url(path === "/" ? "/" : path),
     lastModified: now,
-    // Home is the front door; the browse pages change as the District does; the
-    // sign-in pages are stable furniture.
+    // Home is the front door; the browse pages change as the District does.
+    // The sign-in pages are not here: `robots.txt` closes them and they say
+    // `noindex`, and a sitemap that listed them would contradict both.
     changeFrequency: path === "/" ? "hourly" : "daily",
-    priority: path === "/" ? 1 : (AUTH_ROUTES as readonly string[]).includes(path) ? 0.3 : 0.8,
+    priority: path === "/" ? 1 : 0.8,
   }));
 
   const machineEntries: Entry[] = MACHINE_DOCUMENTS.map((document) => ({

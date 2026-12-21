@@ -64,6 +64,25 @@ test.describe("account pages", () => {
   });
 });
 
+test.describe("sign-in pages", () => {
+  test("are closed in robots.txt, answer noindex and stay out of the sitemap", async ({
+    request,
+  }) => {
+    const robots = await (await request.get("/robots.txt")).text();
+    const sitemap = await (await request.get("/sitemap.xml")).text();
+    for (const path of ["/login", "/signup"]) {
+      expect(robots, path).toMatch(new RegExp(`^Disallow: ${path}$`, "m"));
+      expect(sitemap, path).not.toMatch(new RegExp(`<loc>[^<]*${path}</loc>`));
+
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(await response.text(), path).toMatch(
+        /<meta name="robots" content="noindex, nofollow"/,
+      );
+    }
+  });
+});
+
 test.describe("sitemap.xml", () => {
   test("serves 200 XML carrying the machine docs and real detail pages", async ({ request }) => {
     const response = await request.get("/sitemap.xml");

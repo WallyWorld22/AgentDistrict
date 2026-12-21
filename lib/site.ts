@@ -37,6 +37,9 @@ export const MAKER = {
   place: "Built on the Treasure Coast",
 } as const;
 
+/** The District's public source repository, linked from the footer. */
+export const SOURCE_REPOSITORY_URL = "https://github.com/WallyWorld22/AgentDistrict";
+
 /** The credit line the footer prints, set in uppercase mono. */
 export const MAKER_CREDIT = `Site built by ${MAKER.name}`;
 

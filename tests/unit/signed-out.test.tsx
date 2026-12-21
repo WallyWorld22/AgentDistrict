@@ -316,6 +316,18 @@ describe("account pages, signed out", () => {
     }
   });
 
+  it("says noindex on the sign-in pages, which robots.txt closes too", async () => {
+    const pages = {
+      login: await import("@/app/(auth)/login/page"),
+      signup: await import("@/app/(auth)/signup/page"),
+    };
+    for (const [name, mod] of Object.entries(pages)) {
+      expect(mod.metadata.robots, name).toEqual({ index: false, follow: false });
+      // Still one canonical address, whatever `?next=` brought the visitor.
+      expect(mod.metadata.alternates?.canonical, name).toBe(`/${name}`);
+    }
+  });
+
   it("redirects in the page as well, for a request the proxy could not decide", async () => {
     signOut();
     const { default: Wallet } = await import("@/app/(app)/wallet/page");

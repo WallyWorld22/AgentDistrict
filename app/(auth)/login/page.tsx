@@ -4,6 +4,7 @@ import { safeInternalPath } from "@/lib/utils";
 import { signUpHref } from "@/lib/auth/return-to";
 import { getRepo } from "@/lib/data";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { PRIVATE_ROBOTS } from "@/lib/auth/private-routes";
 import { DemoSessionCard } from "@/components/auth/demo-session-card";
 import { SignInPanel } from "@/components/auth/sign-in-panel";
 
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
   // `?next=`, so without this a crawler would index one login page per
   // destination.
   alternates: { canonical: "/login" },
+  // A form, not a page anyone searches for: `robots.txt` closes it, and this
+  // tells a crawler that reached it anyway not to keep it.
+  robots: PRIVATE_ROBOTS,
 };
 
 export const dynamic = "force-dynamic";

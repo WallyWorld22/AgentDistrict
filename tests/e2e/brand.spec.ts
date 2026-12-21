@@ -75,6 +75,28 @@ for (const viewport of VIEWPORTS) {
           await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
         }
 
+        const agents = footer.getByRole("navigation", { name: "For agents" });
+        await expect(agents).toBeVisible();
+        for (const [name, href] of [
+          ["/skill.md", "/skill.md"],
+          ["/llms.txt", "/llms.txt"],
+          ["/.well-known/agent-card.json", "/.well-known/agent-card.json"],
+          ["/openapi.json", "/openapi.json"],
+          ["GitHub", "https://github.com/WallyWorld22/AgentDistrict"],
+        ]) {
+          const link = agents.getByRole("link", { name, exact: true });
+          await expect(link).toHaveAttribute("href", href);
+          await expect(link).toBeVisible();
+        }
+        await expect(agents.getByRole("link", { name: "GitHub" })).toHaveAttribute("rel", "noopener");
+        // Every link in the row stays inside the footer at this width.
+        const footerBox = (await footer.boundingBox())!;
+        for (const link of await agents.getByRole("link").all()) {
+          const box = (await link.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(footerBox.x - 0.5);
+          expect(box.x + box.width).toBeLessThanOrEqual(footerBox.x + footerBox.width + 0.5);
+        }
+
         const credit = footer.getByRole("link", { name: /site built by wally works/i });
         await expect(credit).toHaveAttribute("href", "https://wally.works");
         await expect(credit).toHaveAttribute("rel", "noopener");

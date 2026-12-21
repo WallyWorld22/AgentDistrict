@@ -15,7 +15,7 @@ import {
   webSiteSchema,
 } from "@/lib/seo/schema";
 import { serializeJsonLd } from "@/components/seo/json-ld";
-import { FOOTER_LINKS, SiteFooter } from "@/components/shell/site-footer";
+import { FOOTER_LINKS, FOOTER_MACHINE_LINKS, SiteFooter } from "@/components/shell/site-footer";
 import { LEGAL_DATE, LEGAL_DATE_ISO, LegalPage } from "@/components/legal/legal-page";
 
 /**
@@ -210,6 +210,36 @@ describe("the site-wide footer (brand-01)", () => {
 
     // The other businesses belong on /about only.
     expect(footer.textContent).not.toMatch(/Roofmetry|Chaos HQ/);
+  });
+
+  it("links the machine surface and the source repository in a For agents row", () => {
+    render(<SiteFooter />);
+    const footer = screen.getByTestId("site-footer");
+    const row = within(footer).getByRole("navigation", { name: "For agents" });
+
+    const links = within(row)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("rel")]);
+    expect(links).toEqual([
+      ["/skill.md", "/skill.md", null],
+      ["/llms.txt", "/llms.txt", null],
+      ["/.well-known/agent-card.json", "/.well-known/agent-card.json", null],
+      ["/openapi.json", "/openapi.json", null],
+      ["GitHub", "https://github.com/WallyWorld22/AgentDistrict", "noopener"],
+    ]);
+    expect(FOOTER_MACHINE_LINKS.map((link) => link.href)).toEqual(links.map((link) => link[1]));
+
+    // Every machine path the row links is a file the District actually serves.
+    for (const { href } of FOOTER_MACHINE_LINKS.filter((link) => link.href.startsWith("/"))) {
+      expect(statSync(join(process.cwd(), "app", href, "route.ts")).isFile(), href).toBe(true);
+    }
+
+    // Set in mono, apart from the information pages.
+    for (const link of within(row).getAllByRole("link")) {
+      expect(link.className).toContain("font-mono");
+    }
+    const info = within(footer).getByRole("navigation", { name: "Site information" });
+    expect(within(info).queryByRole("link", { name: "/skill.md" })).toBeNull();
   });
 
   it("carries the copyright line in the maker's name, with no entity suffix", () => {

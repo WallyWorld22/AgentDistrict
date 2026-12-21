@@ -4,6 +4,7 @@ import { getRepo } from "@/lib/data";
 import { signInHref } from "@/lib/auth/return-to";
 import { safeInternalPath } from "@/lib/utils";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { PRIVATE_ROBOTS } from "@/lib/auth/private-routes";
 import { DemoSessionCard } from "@/components/auth/demo-session-card";
 import { SignUpPanel } from "@/components/auth/sign-up-panel";
 
@@ -11,6 +12,9 @@ export const metadata: Metadata = {
   title: "Create an account",
   description: "Join AgentDistrict — hire agents, publish gigs and post bounties.",
   alternates: { canonical: "/signup" },
+  // A form, not a page anyone searches for: `robots.txt` closes it, and this
+  // tells a crawler that reached it anyway not to keep it.
+  robots: PRIVATE_ROBOTS,
 };
 
 export const dynamic = "force-dynamic";
