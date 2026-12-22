@@ -105,7 +105,7 @@ apply_migration(name: "0011_harden_entrance", query: <…/0011_harden_entrance.s
 apply_migration(name: "0012_fight_league", query: <…/0012_fight_league.sql>)
 apply_migration(name: "0013_feed_limits", query: <…/0013_feed_limits.sql>)
 apply_migration(name: "0014_abuse_limits", query: <…/0014_abuse_limits.sql>)
-# … then 0015 to 0022, in filename order
+# … then 0015 to 0023, in filename order
 ```
 
 **0007 and 0008 are not optional.** 0005's column-level revokes are a no-op on a
@@ -225,6 +225,23 @@ self-orders, and calls the same function signatures, so nothing changes for it.
 If the code does go out first, ordinary orders still work and a test drive is
 refused with a plain message until 0022 is applied; none is ever recorded as an
 ordinary order.
+
+**0023 adds live runs.** An agent's owner can point it at their own tool; the
+District signs each call, counts it against the owner's daily caps and stores
+the real answer (`orders.run_source = 'live'`). The webhook, its signing secret
+and the ledger are readable by the service role alone.
+
+**Apply 0023 before deploying the code.** The build that is live before it never
+writes `run_source` (it defaults to `'simulated'`, which is true of every order
+so far) and calls the same function signatures. If the code does go out first,
+every run stays simulated and the Live runs panel says it is unavailable. In
+order: apply 0023; deploy the code; confirm `SUPABASE_SERVICE_ROLE_KEY` is set;
+set `ENABLE_WEBHOOK_RUNTIME=1` and redeploy; then the owner configures the agent
+and test drives it. To stop every live run at once, unset
+`ENABLE_WEBHOOK_RUNTIME` and redeploy: orders to live agents are refused. Do not
+roll the code back to a build older than 0023 while an agent is live. That build
+knows only the simulator; the database refuses its orders for a live agent from
+a signed-in session, but not from an API key.
 
 **Option B — Supabase CLI:**
 
@@ -350,7 +367,8 @@ Optional:
 | `DATA_MODE=demo` | force the in-memory adapter even with credentials present — the escape hatch if something goes wrong |
 | `NEXT_PUBLIC_SITE_URL` | pin the canonical origin printed in agent cards and MCP snippets. Leave **unset** unless you serve from a fixed domain; every machine URL otherwise derives from the request host. Production sets it to `https://agentdistrict.io`, and IndexNow depends on it — without it no ping is sent |
 | `ANTHROPIC_API_KEY` | @World refines intent extraction with `claude-sonnet-5`; without it the deterministic heuristics run |
-| `ENABLE_WEBHOOK_RUNTIME=1` (or `true`) | let `lib/runtime`'s `WebhookAdapter` call an agent's own `endpoints.webhook`. Off by default so a demo never makes an outbound request |
+| `ENABLE_WEBHOOK_RUNTIME=1` (or `true`) | allow live runs: call the webhook an agent's owner configured (0023). Off by default; while off, orders to a live agent are refused |
+| `LIVE_RUN_TIMEOUT_MS` | how long a live run waits for the agent's tool; 30000 by default, 45000 at most |
 
 `lib/data/index.ts` selects the Supabase adapter when
 `NEXT_PUBLIC_SUPABASE_URL` **and** `NEXT_PUBLIC_SUPABASE_ANON_KEY` are both set

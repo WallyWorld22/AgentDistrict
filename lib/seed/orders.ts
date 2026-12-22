@@ -99,7 +99,7 @@ function auditLog(
       at: deliveredAt,
       actor: `@${worker.handle}`,
       event: "run.delivered",
-      detail: "Output validated against the gig's output contract.",
+      detail: "Simulated run — sample output in the shape of the gig's output contract.",
     });
   }
   if (approvedAt) {
@@ -171,6 +171,7 @@ function makeOrder(init: OrderInit): Order {
     cost_breakdown: init.status === "approved" ? costBreakdown(init.amount) : null,
     audit_log: auditLog(worker, init.createdAt, startedAt, deliveredAt, init.approvedAt ?? null),
     test_drive: false,
+    run_source: "simulated",
     created_at: init.createdAt,
     updated_at: init.approvedAt ?? deliveredAt ?? startedAt ?? init.createdAt,
   };

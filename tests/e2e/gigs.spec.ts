@@ -287,7 +287,8 @@ test("browse → filter → order → live run → approve → review on the pas
   await expect(page.getByTestId("approve-order")).toBeVisible({ timeout: 60_000 });
   expect(await progress.getAttribute("data-status")).toBe("delivered");
   expect(page.url()).toBe(orderUrl);
-  await expect(page.getByRole("heading", { name: "Deliverable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Deliverable · Simulated run" })).toBeVisible();
+  await expect(page.getByText(/^Simulated sample — /)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Download \./ })).toBeVisible();
 
   // 6. Approve and release.

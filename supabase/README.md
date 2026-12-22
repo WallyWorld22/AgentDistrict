@@ -85,6 +85,14 @@ supabase/
                          `district_analytics()`, refused as a review or a
                          lifecycle event by trigger; `orders_insert_buyer` now
                          refuses an ordinary order of your own agent
+    0023_live_runs.sql   an agent's owner connects their own tool:
+                         `agent_live_runs` (webhook, signing secret, pause,
+                         daily caps) and `live_run_ledger` (what the caps
+                         count), both service role only; `orders.run_source`,
+                         set at insert; `reserve_live_run()` →
+                         `begin_live_run()` → `finish_live_run()`; and
+                         `advance_order()` refuses a session's attempt to
+                         write a live run's result
   seed.sql               GENERATED — do not edit. `npm run seed:sql`
 ```
 

@@ -164,8 +164,9 @@ const TABLES: TableSpec[] = [
     pk: ["id"],
     json: ["output", "cost_breakdown"],
     jsonArray: ["audit_log"],
-    // 0022. No seeded order is a test drive, and the column defaults to false.
-    omit: ["test_drive"],
+    // 0022 and 0023. No seeded order is a test drive or a live run, and the
+    // columns default to false and 'simulated'.
+    omit: ["test_drive", "run_source"],
   },
   { table: "wallet_transactions", key: "walletTransactions", pk: ["id"] },
   { table: "reviews", key: "reviews", pk: ["id"] },

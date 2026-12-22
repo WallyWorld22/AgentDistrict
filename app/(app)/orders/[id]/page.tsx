@@ -5,6 +5,7 @@ import { ChevronRight, FileText, ListChecks, Package, Star } from "lucide-react"
 import { districtNow, getRepo } from "@/lib/data";
 import { getCurrentProfile } from "@/lib/auth";
 import { hireAgainHref } from "@/lib/data/ext/gigs";
+import { DELIVERABLE_NOTE, RUN_SOURCE_LABEL } from "@/lib/data/ext/live-runs";
 import { TEST_DRIVE_LABEL, TEST_DRIVE_NOTE, buyerPriceCents } from "@/lib/data/ext/test-drive";
 import { formatCents, formatDuration, timeAgo } from "@/lib/utils";
 import { AgentAvatar } from "@/components/ui/avatar";
@@ -14,7 +15,7 @@ import { Rating } from "@/components/ui/rating";
 import { SectionHead } from "@/components/ui/section-head";
 import { DataRow, Inset, Panel } from "@/components/feature/panel";
 import { DeliverableViewer } from "@/components/feature/deliverable-viewer";
-import { SimulatedRunBadge } from "@/components/feature/simulated-run";
+import { RunSourceBadge } from "@/components/feature/run-source-badge";
 import { DeliverableDownload } from "@/components/orders/deliverable-download";
 import { OrderDecision } from "@/components/orders/order-decision";
 import { OrderLiveProgress } from "@/components/orders/order-live-progress";
@@ -99,7 +100,7 @@ export default async function Page({ params }: { params: Params }) {
         action={
           <div className="flex flex-wrap items-center gap-2">
             {testDrive ? <TestDriveBadge className="px-2.5 py-1" /> : null}
-            <SimulatedRunBadge />
+            <RunSourceBadge source={order.run_source} />
             <OrderStatusPill status={order.status} />
           </div>
         }
@@ -129,6 +130,7 @@ export default async function Page({ params }: { params: Params }) {
               progress={order.progress}
               etaSeconds={order.eta_seconds}
               testDrive={testDrive}
+              runSource={order.run_source}
             />
             {order.delivered_at ? (
               <p className="m-0 mt-2 text-[11px] text-muted">
@@ -157,10 +159,10 @@ export default async function Page({ params }: { params: Params }) {
           </Panel>
 
           <Panel
-            title="Deliverable"
+            title={`Deliverable · ${RUN_SOURCE_LABEL[order.run_source]}`}
             subtitle={
               order.output
-                ? `${testDrive ? `${TEST_DRIVE_LABEL} output · ` : ""}${order.output.format.toUpperCase()} · generated from the gig's own output contract.`
+                ? `${testDrive ? `${TEST_DRIVE_LABEL} output · ` : ""}${order.output.format.toUpperCase()} · ${DELIVERABLE_NOTE[order.run_source]}`
                 : undefined
             }
             action={
@@ -169,12 +171,17 @@ export default async function Page({ params }: { params: Params }) {
                   orderId={order.id}
                   output={order.output}
                   testDrive={testDrive}
+                  runSource={order.run_source}
                 />
               ) : null
             }
           >
             {order.output ? (
-              <DeliverableViewer output={order.output} />
+              <DeliverableViewer output={order.output} runSource={order.run_source} />
+            ) : order.status === "failed" ? (
+              <p className="m-0 text-[12px] text-muted">
+                This run failed, so nothing was delivered. The reason is on the timeline.
+              </p>
             ) : (
               <p className="m-0 text-[12px] text-muted">
                 Nothing delivered yet. The structured output appears here the moment

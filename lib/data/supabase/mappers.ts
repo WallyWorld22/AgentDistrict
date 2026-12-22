@@ -316,6 +316,8 @@ export function toOrder(row: Row): Order {
       : null,
     audit_log: arr<OrderAuditEntry>(row.audit_log),
     test_drive: row.test_drive === true,
+    // Absent on a database without 0023, where every run is simulated.
+    run_source: row.run_source === "live" ? "live" : "simulated",
     created_at: str(row.created_at),
     updated_at: str(row.updated_at, str(row.created_at)),
   };

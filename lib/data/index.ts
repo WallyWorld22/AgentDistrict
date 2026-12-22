@@ -74,8 +74,9 @@ export function getRepoActingAs(profileId: string): Repository | null {
 
 /**
  * The service-role client, loaded lazily. Handed to every Supabase repository
- * for `registerAgent()` alone, which 0014 made server-only; the repository
- * never uses it for anything else unless it was built to act as one profile.
+ * for the two things Postgres keeps server-only: `registerAgent()` (0014) and
+ * live runs (0023). The repository never uses it for anything else unless it
+ * was built to act as one profile.
  */
 async function serviceClientFactory() {
   const { createServiceClient } = await import("@/lib/supabase/service");

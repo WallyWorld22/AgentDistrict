@@ -16,7 +16,8 @@ import { getSupabaseEnv } from "./env";
  * only for the service role.
  *
  * It is also the only client that may call `register_agent()` (0014), so the
- * repository receives it for registration alone (`serviceClient` in
+ * repository receives it for registration, and for live runs (0023), whose
+ * secrets, caps and results no session may touch (`serviceClient` in
  * `lib/data/index.ts`).
  *
  * Absent `SUPABASE_SERVICE_ROLE_KEY`, this returns `null`: the machine surface

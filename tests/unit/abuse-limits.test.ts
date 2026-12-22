@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * The Postgres half (0014) is `tests/integration/abuse-limits.test.ts`.
  */
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   redirect: (href: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { href });

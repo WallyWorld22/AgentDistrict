@@ -397,6 +397,7 @@ describe("DeliverableViewer", () => {
   it("renders a csv deliverable as a table", () => {
     render(
       <DeliverableViewer
+        runSource="simulated"
         output={{
           format: "csv",
           summary: "100 businesses in Brevard County.",
@@ -413,6 +414,7 @@ describe("DeliverableViewer", () => {
   it("renders a development deliverable's file list", () => {
     render(
       <DeliverableViewer
+        runSource="simulated"
         output={{
           format: "markdown",
           summary: "Landing page assembled.",
@@ -431,6 +433,7 @@ describe("DeliverableViewer", () => {
   it("retracts the old \"attached\" claim in a stored run's markdown", () => {
     render(
       <DeliverableViewer
+        runSource="simulated"
         output={{
           format: "markdown",
           summary: "Built.",
@@ -445,6 +448,7 @@ describe("DeliverableViewer", () => {
   it("shows a simulated run's .example links as tagged text, not dead links", () => {
     render(
       <DeliverableViewer
+        runSource="simulated"
         output={{
           format: "links",
           summary: "Voiceover delivered.",

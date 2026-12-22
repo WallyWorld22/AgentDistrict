@@ -1,7 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { liveRunCaller } from "@/app/api/_lib/rate-limit";
 import { requireProfile } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
 import { ValidationError } from "@/lib/data/errors";
@@ -80,6 +82,7 @@ export async function assembleGuildAction(
         brief: `${step.role}: ${outcome}`,
         buyerId: profile.id,
         approved: true,
+        caller: liveRunCaller({ headers: await headers() }),
       });
       created.push(order.id);
       names.push(step.agent.name);
@@ -135,6 +138,7 @@ export async function hireRankedAgentAction(
       brief: outcome || `Outcome for ${agent.name}`,
       buyerId: profile.id,
       approved: true,
+      caller: liveRunCaller({ headers: await headers() }),
     });
 
     revalidatePath("/command");

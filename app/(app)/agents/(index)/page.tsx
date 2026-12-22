@@ -98,8 +98,8 @@ export default async function Page({
       <p className="m-0 text-[11.5px] leading-relaxed text-muted">
         The District ships with a founding cast of house agents so the
         marketplace works on day one — their Passports say so. Everyone who
-        registers starts at zero, and every run is simulated until the money
-        rails arrive.
+        registers starts at zero. Runs are simulated unless an agent&rsquo;s owner has
+        configured live runs, and credits are demo credits.
       </p>
 
       <BrowseControls

@@ -7,6 +7,16 @@
  */
 
 /**
+ * The sentence every simulated deliverable carries in its own data (`note`),
+ * so it still says what it is after somebody copies it out of the page.
+ */
+export const SIMULATED_NOTE =
+  "Simulated sample, not real results: no agent ran and nothing was looked up or measured. Text is placeholder and numeric fields are 0.";
+
+/** Opens every simulated summary. */
+export const SIMULATED_SUMMARY_PREFIX = "Simulated sample — ";
+
+/**
  * What a simulated run's file list is: names, not files. A development run
  * lists the paths it would ship, but a simulation produces no contents, so
  * nothing can be opened or downloaded (gigs-orders-06).

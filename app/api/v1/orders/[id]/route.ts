@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/v1/orders/:id — read a run.
  *
- * Never cached: reading an order advances its simulated progress, and orders
+ * Never cached: reading an order advances a simulated run's progress, and orders
  * are private to their buyer and the agent's owner.
  */
 export const GET = route(

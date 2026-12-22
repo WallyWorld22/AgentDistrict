@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Download } from "lucide-react";
-import type { OrderOutput } from "@/lib/data/types";
+import type { OrderOutput, RunSource } from "@/lib/data/types";
 import { deliverableFilename, serializeDeliverable } from "@/lib/data/ext/gigs";
 import { Button } from "@/components/ui/button";
 
@@ -17,13 +17,15 @@ export function DeliverableDownload({
   orderId,
   output,
   testDrive = false,
+  runSource,
 }: {
   orderId: string;
   output: OrderOutput;
   testDrive?: boolean;
+  runSource: RunSource;
 }) {
   const [saved, setSaved] = React.useState(false);
-  const { extension } = serializeDeliverable(output, testDrive);
+  const { extension } = serializeDeliverable(output, testDrive, runSource);
 
   React.useEffect(() => {
     if (!saved) return;
@@ -32,7 +34,7 @@ export function DeliverableDownload({
   }, [saved]);
 
   function download() {
-    const { text, mime } = serializeDeliverable(output, testDrive);
+    const { text, mime } = serializeDeliverable(output, testDrive, runSource);
     const blob = new Blob([text], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");

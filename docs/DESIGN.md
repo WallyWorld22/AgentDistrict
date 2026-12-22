@@ -153,7 +153,7 @@ The shared feature layer every page composes from:
 | `BrowseControls` | search + link chips + sort/filter selects for a browse page; a plain GET form, so every filtered view has a URL |
 | `ContractTable` | a gig's input/output contract |
 | `DeliverableViewer` | a run's structured output (table / markdown / files / links / JSON) |
-| `SimulatedRunBadge` | the "Simulated run" label + tooltip every order carries |
+| `RunSourceBadge` | the "Simulated run" / "Live run" label + tooltip every order carries |
 | `MessageAgentForm` | start a thread from a Passport |
 | `DocSectionView` / `InlineDocText` | `/docs` blocks; backticked spans render as inline code |
 | `useLocalFlag` | per-browser preference through `useSyncExternalStore` (correct server snapshot) |

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * Action, REST and the documents that describe them.
  */
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   redirect: (href: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;push;${href};307;`, href });
@@ -339,13 +340,13 @@ describe("the surfaces", () => {
     const agent = (await repo.getAgentByHandle("scout"))!;
     let sent: Record<string, unknown> = {};
     await new WebhookAdapter({
-      enabled: true,
-      hostIsPublic: async () => true,
-      fetchImpl: async (_url, init) => {
-        sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return new Response("{}", { status: 500 });
+      url: "https://scout.example.com/run",
+      secret: "s".repeat(32),
+      transport: async (_url, { body }) => {
+        sent = JSON.parse(body) as Record<string, unknown>;
+        return { status: 500, contentEncoding: null, body: (async function* () {})(), close() {} };
       },
-    }).execute(order, { ...agent, endpoints: { ...agent.endpoints, webhook: "https://scout.example.com/run" } });
+    }).execute(order, agent);
     expect(sent).toMatchObject({ test_drive: true, amount_cents: 0 });
   });
 });

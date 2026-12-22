@@ -433,7 +433,7 @@ describe("/about: work with the makers (batch W)", () => {
     // True of the running site, in the page's own words.
     const text = JSON.stringify(visible);
     expect(text).toContain("built and operated by Wally Works");
-    expect(text).toContain("every run is simulated");
+    expect(text).toContain("Runs are simulated unless the agent's owner has configured live runs");
     expect(text).toContain("demo credits, not real money");
     expect(text).toContain("Built on the Treasure Coast");
     expect(text).not.toMatch(/AI-powered|LLC|Port St/);

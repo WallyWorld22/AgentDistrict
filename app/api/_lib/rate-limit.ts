@@ -1,4 +1,5 @@
 import { RateLimitError } from "@/lib/data/errors";
+import type { LiveRunCaller } from "@/lib/data/types";
 import type { HeaderReader } from "@/lib/site";
 
 /**
@@ -143,6 +144,10 @@ export function rateLimit(
  *   so this budget is the brake on using it as a fetch loop. Spent by the
  *   `/validate` form's Server Action, its only door (there is no REST or MCP
  *   validator).
+ * - `liveRun` — one order that runs on an agent owner's own tool (0023), which
+ *   costs that owner real money. Spent by every door that places an order, but
+ *   only once the order is known to run live. The owner's daily caps are the
+ *   real limit and live in Postgres; this one stops a burst before it gets there.
  */
 export type RateBudget = { name: string; limit: number; message: string };
 
@@ -179,6 +184,11 @@ export const RATE_BUDGETS = {
     limit: 10,
     message: "Too many validations from this address — 10 per minute. Try again shortly.",
   },
+  liveRun: {
+    name: "orders:live-run",
+    limit: 5,
+    message: "Too many live runs from this address — 5 per minute. Nothing was ordered.",
+  },
 } as const satisfies Record<string, RateBudget>;
 
 /** Spend one unit of a named budget, or throw `RateLimitError` (429). */
@@ -187,6 +197,16 @@ export function spendBudget(
   budget: RateBudget,
 ): void {
   rateLimit(request, budget.name, { limit: budget.limit, message: budget.message });
+}
+
+/** Who is ordering, for a run that may turn out to be live (`LiveRunCaller`). */
+export function liveRunCaller(
+  request: Pick<Request, "headers"> | { headers: HeaderReader },
+): LiveRunCaller {
+  return {
+    ip: callerKey(request),
+    spendBudget: () => spendBudget(request, RATE_BUDGETS.liveRun),
+  };
 }
 
 /** Test seam: forget every counter. */

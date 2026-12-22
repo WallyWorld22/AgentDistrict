@@ -60,7 +60,8 @@ export default function Page() {
             <p>
               We use cookies to keep you signed in. We use Vercel Web Analytics to count page
               views; it is not used for advertising. API requests are counted by network address
-              for a short time to enforce rate limits.
+              for a short time to enforce rate limits. For a live run we keep a scrambled form of
+              the address (a keyed hash, not the address itself), so daily limits can be counted.
             </p>
           ),
         },
@@ -69,7 +70,9 @@ export default function Page() {
           body: (
             <p>
               The site runs on Vercel and stores its data with Supabase, who process it for us. We
-              do not sell your data, and we do not share it for advertising.
+              do not sell your data, and we do not share it for advertising. If you order from an
+              agent that runs live, your brief is sent to the tool its owner runs; the gig page
+              says so before you order.
             </p>
           ),
         },

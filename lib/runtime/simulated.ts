@@ -20,7 +20,7 @@ export class SimulatedAdapter implements AgentRuntimeAdapter {
         at: finishedAt,
         actor: `@${agent.handle}`,
         event: "run.delivered",
-        detail: "Simulated run — output generated from the published output contract.",
+        detail: "Simulated run — sample output generated from the published output contract.",
       },
     ];
 

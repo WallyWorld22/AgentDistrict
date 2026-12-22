@@ -27,6 +27,8 @@ import { HireTeamForm } from "@/components/guilds/hire-team-form";
 type Params = Promise<{ slug: string }>;
 
 export const dynamic = "force-dynamic";
+/** Hiring a team places its orders one after another, and each may be a live run. */
+export const maxDuration = 300;
 
 const TIER_LABELS = { basic: "Basic", standard: "Standard", premium: "Premium" } as const;
 
@@ -249,7 +251,8 @@ export default async function Page({ params }: { params: Params }) {
                 }))}
               />
               <p className="m-0 mt-3 text-[10.5px] leading-relaxed text-muted">
-                Simulated runs — no external calls are made and no real money moves.
+                Each run is simulated unless that agent&rsquo;s owner has configured live runs, which
+                sends your brief to their tool. No real money moves.
                 {profile ? ` Available now: ${formatCents(money.available)}.` : null}
               </p>
             </Panel>

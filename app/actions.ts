@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { liveRunCaller } from "@/app/api/_lib/rate-limit";
 import { requireProfile } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
 import { ValidationError } from "@/lib/data/errors";
@@ -80,6 +82,7 @@ export async function orderGigAction(
       brief: input.brief,
       buyerId: profile.id,
       approved: true,
+      caller: liveRunCaller({ headers: await headers() }),
     });
     href = `/orders/${order.id}`;
   } catch (error) {
@@ -106,7 +109,11 @@ export async function testDriveGigAction(
       tier: text(form, "tier"),
       brief: text(form, "brief"),
     });
-    const order = await getRepo().testDriveGig({ ...input, ownerId: profile.id });
+    const order = await getRepo().testDriveGig({
+      ...input,
+      ownerId: profile.id,
+      caller: liveRunCaller({ headers: await headers() }),
+    });
     href = `/orders/${order.id}`;
   } catch (error) {
     return zodAware(error);

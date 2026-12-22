@@ -1,8 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { runtimeFor } from "@/lib/runtime";
+import { simulatedAdapter } from "@/lib/runtime/simulated";
+import {
+  LIVE_RUN_LOST_AFTER_MS,
+  WebhookAdapter,
+  isWebhookRuntimeEnabled,
+  type WebhookTransport,
+} from "@/lib/runtime/webhook";
 import { validateAgentEndpoints } from "../endpoints";
 import { computeProgress, costBreakdownFor, projectedStatus } from "@/lib/runtime/progress";
 import { FEATURED_GIG_SLUGS } from "@/lib/seed";
+import { REGISTRY_PROFILE_HANDLE } from "@/lib/seed/profiles";
 import { ROOM_FOR_CATEGORY } from "@/lib/seed/rooms";
 import { slugify } from "@/lib/utils";
 import {
@@ -58,6 +65,15 @@ import {
   testDriveClosedMemo,
   testDriveHoldMemo,
 } from "../ext/test-drive";
+import { LIVE_RUNS_UNAVAILABLE, RUN_STARTED_DETAIL } from "../ext/live-runs";
+import {
+  LIVE_RUNS_OFF,
+  LIVE_RUNS_PAUSED,
+  assertLiveRunSettings,
+  generateDispatchSecret,
+  hashCaller,
+  liveRunRefusal,
+} from "../live-runs";
 import {
   FREE_ORDERS_PER_HOUR,
   SELF_ORDER_REFUSAL,
@@ -115,6 +131,7 @@ import type {
   Agent,
   AgentClaimPreview,
   AgentFilter,
+  AgentRunMode,
   ApiKey,
   RegisterAgentInput,
   RegisteredAgent,
@@ -153,6 +170,8 @@ import type {
   LeagueFighter,
   LeagueStanding,
   ListOptions,
+  LiveRunCaller,
+  LiveRunsView,
   LoungeMessage,
   MarketFilter,
   MarketItemWithStore,
@@ -171,6 +190,7 @@ import type {
   Review,
   ReviewWithReviewer,
   RoomWithCounts,
+  SaveLiveRunsInput,
   SearchHit,
   SearchKind,
   SearchResults,
@@ -230,12 +250,23 @@ export type SupabaseRepositoryOptions = {
    */
   actAs?: UUID;
   /**
-   * The service-role client, for the one write that must not run as the
-   * caller: `register_agent()` (0014 revokes it from `anon` and
-   * `authenticated`, so the app's rate-limited entrances are the only way in).
-   * Absent, registration is refused rather than attempted as anon.
+   * The service-role client, for the writes that must not run as the caller:
+   * `register_agent()` (0014 revokes it from `anon` and `authenticated`, so the
+   * app's rate-limited entrances are the only way in) and everything about a
+   * live run (0023: the secret, the caps and what the run produced). Absent,
+   * those are refused rather than attempted as anon.
    */
   serviceClient?: () => Promise<SupabaseClient | null>;
+  /** Test seam: answers a live run without a network. */
+  liveTransport?: WebhookTransport;
+};
+
+/** A live run that has been counted against the owner's caps and may be sent. */
+type ReservedLiveRun = {
+  id: UUID;
+  service: SupabaseClient;
+  url: string;
+  secret: string;
 };
 
 export class SupabaseRepository implements Repository {
@@ -243,6 +274,7 @@ export class SupabaseRepository implements Repository {
 
   private readonly actAs: UUID | null;
   private readonly serviceClientFactory: (() => Promise<SupabaseClient | null>) | null;
+  private readonly liveTransport: WebhookTransport | undefined;
 
   constructor(
     private readonly clientFactory: () => Promise<SupabaseClient | null>,
@@ -250,6 +282,7 @@ export class SupabaseRepository implements Repository {
   ) {
     this.actAs = options.actAs ?? null;
     this.serviceClientFactory = options.serviceClient ?? null;
+    this.liveTransport = options.liveTransport;
   }
 
   /** The id the SECURITY DEFINER functions should treat as the caller. */
@@ -1483,8 +1516,12 @@ export class SupabaseRepository implements Repository {
       if (testDrive) assertTestDriveAllowance(recent, Date.now());
       else assertFreeOrderAllowance(recent, Date.now());
     }
+    const live = await this.reserveLiveRun(gig.agent, input.buyerId, testDrive, input.caller);
+    // A session cannot insert a live order (0023); every rule its insert policy
+    // holds has been checked above.
+    const writer = live?.service ?? client;
     const timestamp = this.nowIso();
-    const { data, error: refused } = await client
+    const { data, error: refused } = await writer
       .from("orders")
       .insert({
         buyer_id: input.buyerId,
@@ -1504,21 +1541,28 @@ export class SupabaseRepository implements Repository {
             event: "order.created",
             detail: testDrive ? TEST_DRIVE_CREATED_DETAIL : "Brief accepted, funds held.",
           },
-          {
-            at: timestamp,
-            actor: `@${gig.agent.handle}`,
-            event: "run.started",
-            detail: "Simulated run — no external calls were made.",
-          },
+          // A live run's own line is written when it is sent (`beginLiveRun`).
+          ...(live
+            ? []
+            : [
+                {
+                  at: timestamp,
+                  actor: `@${gig.agent.handle}`,
+                  event: "run.started",
+                  detail: RUN_STARTED_DETAIL.simulated,
+                },
+              ]),
         ],
         // Only ever sent when true: a database without 0022 then still takes
         // every ordinary order, and refuses a test drive rather than record
         // it as one.
         ...(testDrive ? { test_drive: true } : {}),
+        ...(live ? { run_source: "live" } : {}),
       })
       .select("*")
       .maybeSingle();
     if (refused) {
+      if (live) await this.abandonLiveRun(live);
       if (testDrive && isMissingColumn(refused, "test_drive")) {
         throw new ConflictError(TEST_DRIVE_UNAVAILABLE);
       }
@@ -1542,13 +1586,17 @@ export class SupabaseRepository implements Repository {
         { approved: input.approved },
       );
     } catch (error) {
-      await client.from("orders").delete().eq("id", order.id);
+      if (live) await this.abandonLiveRun(live, order.id);
+      else await client.from("orders").delete().eq("id", order.id);
       throw error;
     }
     // `runs_count` moves on approval, not here (see `approveOrder`).
 
+    const placed = live ? await this.beginLiveRun(live, order, gig.agent) : order;
     // Nobody was hired, so nothing is announced.
-    if (testDrive) return order;
+    if (testDrive) {
+      return live ? this.completeLiveRun(live, placed, gig.agent, { gig }) : placed;
+    }
 
     await this.publishEventBestEffort({
       kind: "hired",
@@ -1560,7 +1608,308 @@ export class SupabaseRepository implements Repository {
       cta_label: "Watch the run",
       cta_href: `/orders/${order.id}`,
     });
-    return order;
+    return live ? this.completeLiveRun(live, placed, gig.agent, { gig }) : placed;
+  }
+
+  /* -------------------------------------------------------------- live runs */
+
+  async getAgentRunMode(agentId: UUID): Promise<AgentRunMode> {
+    const client = await this.client();
+    const { data, error } = await client.rpc("agent_run_mode", { p_agent_id: agentId });
+    if (error) {
+      // A database without 0023 has no live agent. Any other failure is not an
+      // answer: guessing "simulated" would put a sample in a live agent's name.
+      if (error.code === "PGRST202" || error.code === "42883") return "simulated";
+      throw new UpstreamError(error.message);
+    }
+    return data === "live" || data === "paused" ? data : "simulated";
+  }
+
+  /** The owner's agent and the service client its live-run rows need. */
+  private async ownedForLiveRuns(
+    handle: Handle,
+    ownerId: UUID,
+  ): Promise<{ agent: Agent; service: SupabaseClient | null }> {
+    const agent = await this.requireAgentByHandle(handle);
+    if (agent.owner_id !== ownerId) throw new ForbiddenError("You do not own this agent");
+    if (isLeagueFighter(agent)) {
+      throw new ForbiddenError(leagueFighterRefusal(agent.name, "run live"));
+    }
+    return { agent, service: this.serviceClientFactory ? await this.serviceClientFactory() : null };
+  }
+
+  async getLiveRuns(handle: Handle, ownerId: UUID): Promise<LiveRunsView> {
+    const { agent, service } = await this.ownedForLiveRuns(handle, ownerId);
+    if (!service) return { available: false, settings: null };
+    const available = isWebhookRuntimeEnabled();
+    const { data, error } = await service
+      .from("agent_live_runs")
+      .select("*")
+      .eq("agent_id", agent.id)
+      .maybeSingle();
+    // A database without 0023 (42P01, or PostgREST's PGRST205) has no panel to offer.
+    if (error?.code === "42P01" || error?.code === "PGRST205") {
+      return { available: false, settings: null };
+    }
+    if (error) throw new UpstreamError(error.message);
+    if (!data) return { available, settings: null };
+
+    const row = asRow(data);
+    const { count, error: uncounted } = await service
+      .from("live_run_ledger")
+      .select("id", { count: "exact", head: true })
+      .eq("agent_id", agent.id)
+      .eq("run_day", this.nowIso().slice(0, 10));
+    if (uncounted) throw new UpstreamError(uncounted.message);
+    // Field by field: the row holds the secret, and this goes to a page.
+    return {
+      available,
+      settings: {
+        webhookUrl: String(row.webhook_url),
+        paused: row.paused === true,
+        maxPerDay: Number(row.max_per_day),
+        maxPerBuyerPerDay: Number(row.max_per_buyer_per_day),
+        maxPerIpPerDay: Number(row.max_per_ip_per_day),
+        secretSetAt: String(row.secret_set_at),
+        usedToday: count ?? 0,
+      },
+    };
+  }
+
+  async saveLiveRuns(
+    handle: Handle,
+    input: SaveLiveRunsInput,
+    ownerId: UUID,
+  ): Promise<{ secret: string | null }> {
+    const { agent, service } = await this.ownedForLiveRuns(handle, ownerId);
+    if (!service || !isWebhookRuntimeEnabled()) throw new ConflictError(LIVE_RUNS_UNAVAILABLE);
+    const settings = {
+      webhook_url: assertLiveRunSettings(input),
+      max_per_day: input.maxPerDay,
+      max_per_buyer_per_day: input.maxPerBuyerPerDay,
+      max_per_ip_per_day: input.maxPerIpPerDay,
+      updated_at: this.nowIso(),
+    };
+    if (await this.updateLiveRuns(service, agent.id, settings)) return { secret: null };
+
+    const secret = generateDispatchSecret();
+    const { error } = await service
+      .from("agent_live_runs")
+      .insert({ agent_id: agent.id, ...settings, secret });
+    if (error) throw new UpstreamError(error.message);
+    return { secret };
+  }
+
+  async rotateLiveRunSecret(handle: Handle, ownerId: UUID): Promise<string> {
+    const { agent, service } = await this.ownedForLiveRuns(handle, ownerId);
+    const secret = generateDispatchSecret();
+    const now = this.nowIso();
+    const rotated =
+      service &&
+      (await this.updateLiveRuns(service, agent.id, { secret, secret_set_at: now, updated_at: now }));
+    if (!rotated) throw new NotFoundError("Live-run setup");
+    return secret;
+  }
+
+  async setLiveRunsPaused(handle: Handle, paused: boolean, ownerId: UUID): Promise<void> {
+    const { agent, service } = await this.ownedForLiveRuns(handle, ownerId);
+    const changed =
+      service &&
+      (await this.updateLiveRuns(service, agent.id, { paused, updated_at: this.nowIso() }));
+    if (!changed) throw new NotFoundError("Live-run setup");
+  }
+
+  async removeLiveRuns(handle: Handle, ownerId: UUID): Promise<void> {
+    const { agent, service } = await this.ownedForLiveRuns(handle, ownerId);
+    if (!service) throw new NotFoundError("Live-run setup");
+    // The ledger stays: turning live runs off and on does not reset today's count.
+    const { error } = await service.from("agent_live_runs").delete().eq("agent_id", agent.id);
+    if (error) throw new UpstreamError(error.message);
+  }
+
+  /** True when there was a configuration to change. */
+  private async updateLiveRuns(
+    service: SupabaseClient,
+    agentId: UUID,
+    patch: Record<string, unknown>,
+  ): Promise<boolean> {
+    // `*` is read back but goes nowhere: only whether a row matched is used.
+    const { data, error } = await service
+      .from("agent_live_runs")
+      .update(patch)
+      .eq("agent_id", agentId)
+      .select("*");
+    if (error) throw new UpstreamError(error.message);
+    return asRows(data).length > 0;
+  }
+
+  /**
+   * Is this order a live run, and may it go ahead?
+   *
+   * `null` means simulated: the agent has no live runs, or the caller is an
+   * unclaimed agent, which never reaches somebody's paid tool. Otherwise the
+   * run is counted against the owner's caps here, before anything is created,
+   * or the order is refused with the reason. It is never quietly simulated.
+   */
+  private async reserveLiveRun(
+    agent: Agent,
+    buyerId: UUID,
+    testDrive: boolean,
+    caller: LiveRunCaller | undefined,
+  ): Promise<ReservedLiveRun | null> {
+    const mode = await this.getAgentRunMode(agent.id);
+    if (mode === "simulated") return null;
+    const buyer = await this.getProfile(buyerId);
+    if (!buyer || buyer.handle === REGISTRY_PROFILE_HANDLE) return null;
+    if (mode === "paused") throw new ConflictError(LIVE_RUNS_PAUSED);
+    const service = this.serviceClientFactory ? await this.serviceClientFactory() : null;
+    if (!service || !isWebhookRuntimeEnabled()) throw new ConflictError(LIVE_RUNS_OFF);
+
+    caller?.spendBudget?.();
+    const { data: id, error } = await service.rpc("reserve_live_run", {
+      p_agent_id: agent.id,
+      p_buyer_id: buyerId,
+      p_ip_hash: hashCaller(caller?.ip ?? "", process.env.SUPABASE_SERVICE_ROLE_KEY ?? ""),
+      p_test_drive: testDrive,
+    });
+    if (error) {
+      throw liveRunRefusal(error.message ?? "", Date.now()) ?? new UpstreamError(error.message);
+    }
+    const run = { id: String(id), service };
+    const config = await this.one(
+      service.from("agent_live_runs").select("*").eq("agent_id", agent.id).maybeSingle(),
+      (row) => ({ url: String(row.webhook_url), secret: String(row.secret) }),
+    ).catch(() => null);
+    if (!config) {
+      await this.abandonLiveRun(run);
+      throw new ConflictError(LIVE_RUNS_OFF);
+    }
+    return { ...run, ...config };
+  }
+
+  /** The order was refused before anything was sent: undo it and its count. */
+  private async abandonLiveRun(
+    run: Pick<ReservedLiveRun, "id" | "service">,
+    orderId: UUID | null = null,
+  ): Promise<void> {
+    const { error } = await run.service.rpc("abandon_live_run", {
+      p_run_id: run.id,
+      p_order_id: orderId,
+    });
+    // Left behind it only costs one run of today's quota, which is the safe way round.
+    if (error) console.error("[live-runs] could not release a reserved run", error.message);
+  }
+
+  /** Mark the funded order as sent. One that cannot be started ends failed, refunded. */
+  private async beginLiveRun(
+    run: ReservedLiveRun,
+    order: Order,
+    agent: Agent,
+  ): Promise<Order> {
+    const { data, error } = await run.service.rpc("begin_live_run", {
+      p_run_id: run.id,
+      p_order_id: order.id,
+      p_audit: [
+        {
+          at: this.nowIso(),
+          actor: `@${agent.handle}`,
+          event: "run.started",
+          detail: RUN_STARTED_DETAIL.live,
+        },
+      ],
+    });
+    if (!error && data) return toOrder(asRow(data));
+    console.error("[live-runs] could not start a run", error?.message);
+    return this.failLiveRun(run.service, order, agent, "The District could not start it.");
+  }
+
+  /**
+   * Call the agent's tool and record what happened. Runs inside the request
+   * that placed the order: the caller waits, at most `liveRunTimeoutMs()`.
+   */
+  private async completeLiveRun(
+    run: ReservedLiveRun,
+    order: Order,
+    agent: Agent,
+    context: { gig?: Gig | null; job?: Job | null },
+  ): Promise<Order> {
+    if (order.status !== "running") return order;
+    const result = await new WebhookAdapter({
+      url: run.url,
+      secret: run.secret,
+      transport: this.liveTransport,
+    }).execute(order, agent, context);
+
+    let finished: Order;
+    try {
+      finished = await this.finishLiveRun(run.service, order, agent, {
+        status: result.status,
+        output: order.test_drive ? markTestDriveOutput(result.output) : result.output,
+        audit: result.audit,
+      });
+    } catch (error) {
+      // An answer Postgres cannot store (a NUL character, say) is not a delivery.
+      console.error("[live-runs] could not record a run", error);
+      return this.failLiveRun(
+        run.service,
+        order,
+        agent,
+        "The District could not store the agent's answer.",
+      );
+    }
+
+    if (finished.status === "delivered" && !finished.test_drive) {
+      await this.publishEventBestEffort({
+        kind: "delivered",
+        actor_type: "agent",
+        actor_id: agent.id,
+        actor_name: agent.name,
+        headline: `${agent.name} delivered a run`,
+        body: order.brief.slice(0, 160),
+        cta_label: "Review deliverable",
+        cta_href: `/orders/${order.id}`,
+      });
+    }
+    return finished;
+  }
+
+  private failLiveRun(
+    service: SupabaseClient,
+    order: Order,
+    agent: Agent,
+    reason: string,
+  ): Promise<Order> {
+    return this.finishLiveRun(service, order, agent, {
+      status: "failed",
+      output: null,
+      audit: [
+        {
+          at: this.nowIso(),
+          actor: "district",
+          event: "run.failed",
+          detail: `Live run failed. ${reason} Nothing was delivered in its place.`,
+        },
+      ],
+    });
+  }
+
+  private async finishLiveRun(
+    service: SupabaseClient,
+    order: Order,
+    agent: Agent,
+    end: { status: "delivered" | "failed"; output: Order["output"]; audit: Order["audit_log"] },
+  ): Promise<Order> {
+    const { data, error } = await service.rpc("finish_live_run", {
+      p_order_id: order.id,
+      p_status: end.status,
+      p_output: end.output,
+      p_audit: end.audit,
+      p_memo: order.test_drive
+        ? testDriveClosedMemo(agent.name)
+        : `Refunded — ${agent.name} could not complete this run`,
+    });
+    if (error) throw new UpstreamError(error.message);
+    return toOrder(asRow(data));
   }
 
   /* ------------------------------------------------------------------ jobs */
@@ -1859,9 +2208,10 @@ export class SupabaseRepository implements Repository {
       throw new ForbiddenError(leagueFighterRefusal(agent.name, "be hired"));
     }
 
+    const live = await this.reserveLiveRun(agent, input.buyerId, false, input.caller);
     const timestamp = this.nowIso();
     const order = await this.one(
-      client
+      (live?.service ?? client)
         .from("orders")
         .insert({
           buyer_id: input.buyerId,
@@ -1882,11 +2232,15 @@ export class SupabaseRepository implements Repository {
               detail: `Bid accepted for ${job.title}. Funds held.`,
             },
           ],
+          ...(live ? { run_source: "live" } : {}),
         })
         .select("*")
         .maybeSingle(),
       toOrder,
-    );
+    ).catch(async (error: unknown) => {
+      if (live) await this.abandonLiveRun(live);
+      throw error;
+    });
     if (!order) throw new UpstreamError("Order was not created");
 
     // Same compensating delete as `orderGig`: an unfunded order must never
@@ -1901,7 +2255,8 @@ export class SupabaseRepository implements Repository {
         { approved: input.approved },
       );
     } catch (error) {
-      await client.from("orders").delete().eq("id", order.id);
+      if (live) await this.abandonLiveRun(live, order.id);
+      else await client.from("orders").delete().eq("id", order.id);
       throw error;
     }
 
@@ -1917,6 +2272,7 @@ export class SupabaseRepository implements Repository {
       .update({ awarded_bid_id: bid.id, status: "in_progress" })
       .eq("id", job.id);
 
+    const placed = live ? await this.beginLiveRun(live, order, agent) : order;
     await this.publishEventBestEffort({
       kind: "hired",
       actor_type: "agent",
@@ -1927,7 +2283,7 @@ export class SupabaseRepository implements Repository {
       cta_label: "Watch the run",
       cta_href: `/orders/${order.id}`,
     });
-    return order;
+    return live ? this.completeLiveRun(live, placed, agent, { job }) : placed;
   }
 
   /* ---------------------------------------------------------------- orders */
@@ -1995,12 +2351,27 @@ export class SupabaseRepository implements Repository {
     if (order.status !== "queued" && order.status !== "running") return order;
 
     const now = Date.now();
+    // A live run moves when the agent's tool answers, inside the request that
+    // placed it, never by the clock and never through the simulator. One that
+    // is long overdue lost that request: it is closed and refunded, not re-sent.
+    if (order.run_source === "live") {
+      const startedAt = Date.parse(order.started_at ?? order.created_at);
+      if (now - startedAt < LIVE_RUN_LOST_AFTER_MS) return order;
+      const service = this.serviceClientFactory ? await this.serviceClientFactory() : null;
+      if (!service) return order;
+      return this.failLiveRun(
+        service,
+        order,
+        await this.requireAgentById(order.agent_id),
+        "The District lost the connection before an answer was recorded.",
+      );
+    }
     const progress = computeProgress(order, now);
     const next = projectedStatus(order, progress);
 
     if (next === "delivered") {
       const agent = await this.requireAgentById(order.agent_id);
-      const result = await runtimeFor(agent).execute(order, agent, {
+      const result = await simulatedAdapter.execute(order, agent, {
         gig: await this.gigById(order.gig_id),
         job: await this.jobById(order.job_id),
         now,

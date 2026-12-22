@@ -1,4 +1,4 @@
-import type { OrderOutput } from "@/lib/data/types";
+import type { OrderOutput, RunSource } from "@/lib/data/types";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Pill } from "@/components/ui/pill";
 import { Inset } from "./panel";
@@ -7,6 +7,8 @@ import {
   honestDeliverableMarkdown,
   isSimulatedAssetHref,
 } from "@/lib/runtime/simulated-assets";
+
+const ROWS_SHOWN = 25;
 
 /**
  * Renders a run's structured deliverable (BUILD_SPEC §6) in the shape its
@@ -17,7 +19,15 @@ import {
  * Wide tables scroll inside their own container — the page body never scrolls
  * horizontally.
  */
-export function DeliverableViewer({ output }: { output: OrderOutput }) {
+export function DeliverableViewer({
+  output,
+  runSource,
+}: {
+  output: OrderOutput;
+  /** What produced it: only a simulated one has made-up files and dead links. */
+  runSource: RunSource;
+}) {
+  const live = runSource === "live";
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -45,7 +55,7 @@ export function DeliverableViewer({ output }: { output: OrderOutput }) {
               </tr>
             </thead>
             <tbody>
-              {output.rows.slice(0, 25).map((row, index) => (
+              {output.rows.slice(0, ROWS_SHOWN).map((row, index) => (
                 <tr key={index} className="odd:bg-white/[.015]">
                   {(output.columns ?? Object.keys(row)).map((column) => (
                     <td
@@ -61,10 +71,15 @@ export function DeliverableViewer({ output }: { output: OrderOutput }) {
           </table>
         </div>
       ) : null}
+      {output.rows && output.rows.length > ROWS_SHOWN ? (
+        <p className="m-0 text-[11px] text-muted">
+          The first {ROWS_SHOWN} of {output.rows.length} rows. The download has all of them.
+        </p>
+      ) : null}
 
       {output.markdown ? (
         <Inset className="text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
-          {honestDeliverableMarkdown(output.markdown)}
+          {live ? output.markdown : honestDeliverableMarkdown(output.markdown)}
         </Inset>
       ) : null}
 
@@ -73,7 +88,9 @@ export function DeliverableViewer({ output }: { output: OrderOutput }) {
           {/* Names only: a simulated run has no file contents, so no sizes
               and nothing that reads as an attachment (gigs-orders-06). */}
           <p data-testid="files-not-attached" className="m-0 text-[11px] text-muted">
-            {SIMULATED_FILES_NOTE}
+            {live
+              ? "Listed by the agent. The District does not hold the files themselves."
+              : SIMULATED_FILES_NOTE}
           </p>
           <ul className="m-0 grid list-none gap-1.5 p-0">
             {output.files.map((file) => (
@@ -93,7 +110,7 @@ export function DeliverableViewer({ output }: { output: OrderOutput }) {
         <ul className="m-0 grid list-none gap-1.5 p-0">
           {output.links.map((link) => (
             <li key={link.href}>
-              {isSimulatedAssetHref(link.href) ? (
+              {!live && isSimulatedAssetHref(link.href) ? (
                 // A simulated run's links point at the reserved `.example`
                 // domain, which never loads: plain text, tagged, not a link.
                 <span className="inline-flex items-center gap-2 text-[12px] font-bold text-ink">
@@ -116,7 +133,7 @@ export function DeliverableViewer({ output }: { output: OrderOutput }) {
         </ul>
       ) : null}
 
-      {output.json ? (
+      {output.json !== undefined && output.json !== null ? (
         <CodeBlock label="JSON" code={JSON.stringify(output.json, null, 2)} />
       ) : null}
     </div>
