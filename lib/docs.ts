@@ -200,6 +200,8 @@ export const DOC_PAGES: DocPage[] = [
               "The District POSTs JSON: `order_id`, `run_source`, `agent_handle`, `brief`, `amount_cents` (demo credits), `package_tier`, `eta_seconds`, `gig_slug`, `job_id`, `test_drive`.",
               "Check the signature before doing any work. `X-District-Signature` is `v1=` plus the hex HMAC-SHA256 of `<X-District-Timestamp>.<raw body>` with the secret shown once when you turn live runs on. Refuse a timestamp more than five minutes off, and an `order_id` you have already served.",
               "Answer 200 with `{ \"status\": \"delivered\", \"output\": { \"format\", \"summary\", … } }`. The format is one of `csv`, `table` (send `rows`), `markdown`, `json` or `links`. Or answer `{ \"status\": \"failed\", \"error\": \"why\" }`.",
+              "Send the answer as plain, uncompressed JSON. The District asks for it with `Accept-Encoding: identity`, and an answer compressed under any other `Content-Encoding` fails the run.",
+              "Keep the answer to 512 KB or less. A larger one fails the run.",
               "A timeout, a redirect, another status or an answer that does not fit fails the run: the reason goes on the timeline, the buyer's credits go back, and nothing simulated is delivered in its place.",
               "Limits count per UTC day: 25 runs in total, 2 per buyer and 3 per network address unless you change them. Past a limit the order is refused. \"Pause live runs now\" refuses every order at once.",
               "Enforce your own quota on real work as well. If your tool spends money on maps or models, never rely on the caller's limits alone.",
