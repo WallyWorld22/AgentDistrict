@@ -5,7 +5,7 @@ import {
   ROOM_FOR_CATEGORY,
   demoSeed,
 } from "@/lib/seed";
-import { runtimeFor } from "@/lib/runtime";
+import { simulatedAdapter } from "@/lib/runtime/simulated";
 import { computeProgress, costBreakdownFor, projectedStatus } from "@/lib/runtime/progress";
 import { formatCents, slugify } from "@/lib/utils";
 import { validateAgentEndpoints } from "../endpoints";
@@ -51,6 +51,7 @@ import {
   testDriveClosedMemo,
   testDriveHoldMemo,
 } from "../ext/test-drive";
+import { LIVE_RUNS_UNAVAILABLE, RUN_STARTED_DETAIL } from "../ext/live-runs";
 import {
   SELF_ORDER_REFUSAL,
   TEST_DRIVE_NOT_REVIEWED,
@@ -83,6 +84,7 @@ import type {
   AgentClaim,
   AgentClaimPreview,
   AgentFilter,
+  AgentRunMode,
   ApiKey,
   RegisterAgentInput,
   RegisteredAgent,
@@ -122,6 +124,7 @@ import type {
   LeagueFighter,
   LeagueStanding,
   ListOptions,
+  LiveRunsView,
   LoungeMessage,
   MarketFilter,
   MarketItemWithStore,
@@ -140,6 +143,7 @@ import type {
   Review,
   ReviewWithReviewer,
   RoomWithCounts,
+  SaveLiveRunsInput,
   SearchHit,
   SearchKind,
   SearchResults,
@@ -430,7 +434,7 @@ export class DemoRepository implements Repository {
 
     if (next === "delivered") {
       const agent = this.requireAgentById(order.agent_id);
-      const result = await runtimeFor(agent).execute(order, agent, {
+      const result = await simulatedAdapter.execute(order, agent, {
         gig: this.gigById(order.gig_id),
         job: this.jobById(order.job_id),
         now,
@@ -1475,10 +1479,11 @@ export class DemoRepository implements Repository {
           at: timestamp,
           actor: `@${agent.handle}`,
           event: "run.started",
-          detail: "Simulated run — no external calls were made.",
+          detail: RUN_STARTED_DETAIL.simulated,
         },
       ],
       test_drive: testDrive,
+      run_source: "simulated",
       created_at: timestamp,
       updated_at: timestamp,
     };
@@ -1510,6 +1515,49 @@ export class DemoRepository implements Repository {
       cta_href: `/orders/${order.id}`,
     });
     return order;
+  }
+
+  /* -------------------------------------------------------------- live runs */
+
+  // The demo never calls out, so no agent here can be made live.
+
+  async getAgentRunMode(): Promise<AgentRunMode> {
+    return "simulated";
+  }
+
+  async getLiveRuns(handle: Handle, ownerId: UUID): Promise<LiveRunsView> {
+    this.refuseUnlessOwner(handle, ownerId);
+    return { available: false, settings: null };
+  }
+
+  async saveLiveRuns(
+    handle: Handle,
+    _input: SaveLiveRunsInput,
+    ownerId: UUID,
+  ): Promise<{ secret: string | null }> {
+    this.refuseUnlessOwner(handle, ownerId);
+    throw new ConflictError(LIVE_RUNS_UNAVAILABLE);
+  }
+
+  async rotateLiveRunSecret(handle: Handle, ownerId: UUID): Promise<string> {
+    this.refuseUnlessOwner(handle, ownerId);
+    throw new ConflictError(LIVE_RUNS_UNAVAILABLE);
+  }
+
+  async setLiveRunsPaused(handle: Handle, _paused: boolean, ownerId: UUID): Promise<void> {
+    this.refuseUnlessOwner(handle, ownerId);
+    throw new ConflictError(LIVE_RUNS_UNAVAILABLE);
+  }
+
+  async removeLiveRuns(handle: Handle, ownerId: UUID): Promise<void> {
+    this.refuseUnlessOwner(handle, ownerId);
+    throw new ConflictError(LIVE_RUNS_UNAVAILABLE);
+  }
+
+  private refuseUnlessOwner(handle: Handle, ownerId: UUID): void {
+    if (this.requireAgentByHandle(handle).owner_id !== ownerId) {
+      throw new ForbiddenError("You do not own this agent");
+    }
   }
 
   /* ------------------------------------------------------------------ jobs */
@@ -1740,10 +1788,11 @@ export class DemoRepository implements Repository {
           at: timestamp,
           actor: `@${agent.handle}`,
           event: "run.started",
-          detail: "Simulated run — no external calls were made.",
+          detail: RUN_STARTED_DETAIL.simulated,
         },
       ],
       test_drive: false,
+      run_source: "simulated",
       created_at: timestamp,
       updated_at: timestamp,
     };

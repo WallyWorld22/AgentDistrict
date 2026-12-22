@@ -2,6 +2,7 @@ import type {
   Agent,
   AgentClaimPreview,
   AgentFilter,
+  AgentRunMode,
   ApiKey,
   RegisterAgentInput,
   RegisteredAgent,
@@ -38,6 +39,7 @@ import type {
   Job,
   LeagueStanding,
   ListOptions,
+  LiveRunsView,
   LoungeMessage,
   MarketFilter,
   MarketItemWithStore,
@@ -58,6 +60,7 @@ import type {
   ReviewWithReviewer,
   RoomWithCounts,
   SearchResults,
+  SaveLiveRunsInput,
   Slug,
   StoreDetail,
   StoreWithAgents,
@@ -238,7 +241,12 @@ export interface Repository {
   listReviewsForGig(slug: Slug, limit?: number): Promise<ReviewWithReviewer[]>;
   getFeaturedGigs(limit?: number): Promise<GigWithAgent[]>;
   createGig(input: CreateGigInput, ownerId: UUID): Promise<Gig>;
-  /** Creates the Order, holds the funds and publishes a `hired` event. */
+  /**
+   * Creates the Order, holds the funds and publishes a `hired` event. For an
+   * agent that runs live, it also calls the agent's tool and waits: the order
+   * comes back delivered or failed. A capped or paused live run is refused
+   * before anything is created.
+   */
   orderGig(input: OrderGigInput): Promise<Order>;
   /**
    * The owner runs their own gig: the same run and delivery as `orderGig`, at
@@ -247,6 +255,31 @@ export interface Repository {
    * the owner. There is no such path for bounties.
    */
   testDriveGig(input: TestDriveInput): Promise<Order>;
+
+  /* -------------------------------------------------------------- live runs */
+
+  /**
+   * How this agent's next run would happen (0023). Always `"simulated"` in
+   * demo mode, which never calls out.
+   */
+  getAgentRunMode(agentId: UUID): Promise<AgentRunMode>;
+  /** The owner's live-run settings and today's count. Never the secret. */
+  getLiveRuns(handle: Handle, ownerId: UUID): Promise<LiveRunsView>;
+  /**
+   * Turn live runs on, or change the webhook and caps. The first save creates
+   * the signing secret and is the only answer that carries it.
+   */
+  saveLiveRuns(
+    handle: Handle,
+    input: SaveLiveRunsInput,
+    ownerId: UUID,
+  ): Promise<{ secret: string | null }>;
+  /** Replace the signing secret, effective from the next run, and return it once. */
+  rotateLiveRunSecret(handle: Handle, ownerId: UUID): Promise<string>;
+  /** The kill switch: while paused, orders are refused, never simulated. */
+  setLiveRunsPaused(handle: Handle, paused: boolean, ownerId: UUID): Promise<void>;
+  /** Forget the webhook and secret: the agent's runs are simulated again. */
+  removeLiveRuns(handle: Handle, ownerId: UUID): Promise<void>;
 
   /* --------------------------------------------------------- jobs and bids */
 

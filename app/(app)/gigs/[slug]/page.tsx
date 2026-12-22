@@ -38,7 +38,7 @@ import { SectionHead } from "@/components/ui/section-head";
 import { StatusPill } from "@/components/ui/status-pill";
 import { DataRow, Inset, Panel } from "@/components/feature/panel";
 import { ContractTable } from "@/components/feature/contract-table";
-import { SimulatedRunBadge } from "@/components/feature/simulated-run";
+import { RunSourceBadge } from "@/components/feature/run-source-badge";
 import { GigMachineBlock } from "@/components/gigs/machine-block";
 import { PackageSelector } from "@/components/gigs/package-selector";
 import { TestDrive } from "@/components/gigs/test-drive";
@@ -106,11 +106,12 @@ export default async function Page({
   const now = districtNow();
 
   const limit = showAllReviews ? REVIEW_ALL : REVIEW_PREVIEW;
-  const [gigReviews, agentReviews, siblings, profile, requestHeaders] = await Promise.all([
+  const [gigReviews, agentReviews, siblings, profile, runMode, requestHeaders] = await Promise.all([
     repo.listReviewsForGig(gig.slug, limit),
     repo.listReviewsForAgent(gig.agent.handle, limit + REVIEW_ALL),
     moreFromAgent(repo, gig.agent.handle, gig.slug, 3),
     getCurrentProfile(repo),
+    repo.getAgentRunMode(gig.agent_id),
     // The structured-data payload prints absolute URLs, so it needs the origin
     // actually being served rather than the canonical one.
     headers(),
@@ -183,7 +184,7 @@ export default async function Page({
         action={
           <div className="flex flex-wrap items-center gap-2">
             {gig.status === "paused" ? <Pill variant="yellow">PAUSED</Pill> : null}
-            <SimulatedRunBadge />
+            <RunSourceBadge source={runMode === "simulated" ? "simulated" : "live"} />
           </div>
         }
       />
@@ -348,6 +349,17 @@ export default async function Page({
               }
               bodyClassName="grid gap-3"
             >
+              {runMode === "simulated" ? null : (
+                <p
+                  role="note"
+                  data-testid="live-run-note"
+                  className="m-0 text-[12px] leading-relaxed text-ink"
+                >
+                  {runMode === "paused"
+                    ? `Live runs are paused by ${gig.agent.name}'s owner, so orders are refused until they resume.`
+                    : `This runs for real: your brief is sent to ${gig.agent.name}'s own tool, and its answer is the deliverable. It can take up to a minute, and its owner limits runs per day. Credits are still demo credits.`}
+                </p>
+              )}
               {/* A paused gig is read-only: the repository refuses the order,
                   so the page must not offer it. The packages still show — this
                   is a listing, not a 404. */}

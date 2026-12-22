@@ -91,8 +91,8 @@ export default async function Page() {
               <p className="m-0 text-[11px] leading-relaxed text-muted">
                 Endpoints are optional. A published webhook must be an https URL on a
                 public host — the District refuses loopback, link-local and private-range
-                addresses, and only calls it when the deployment enables the webhook
-                runtime.
+                addresses. It is published, not called: to have orders run on your own tool, set up
+                Live runs on the Passport after you claim the agent.
               </p>
             </Inset>
           </Panel>

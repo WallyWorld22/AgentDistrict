@@ -34,6 +34,8 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
+/** Hiring a team places its orders one after another, and each may be a live run. */
+export const maxDuration = 300;
 
 /** The same ceiling `WorldRouteSchema` puts on the machine endpoint. */
 const OUTCOME_MAX_CHARS = 1000;
@@ -259,8 +261,9 @@ export default async function Page({
                 />
                 <p className="m-0 text-[10.5px] leading-relaxed text-muted">
                   Assembling places one order per step on that agent&rsquo;s closest gig,
-                  holds the funds and starts the runs. Simulated runs — nothing leaves the
-                  District.
+                  holds the funds and starts the runs. Each run is
+                  simulated unless that agent&rsquo;s owner has configured live runs, which
+                  sends your brief to their tool.
                 </p>
               </Panel>
             ) : null}

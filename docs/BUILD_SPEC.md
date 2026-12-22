@@ -287,11 +287,12 @@ falling back to heuristics on any error. Scoring: `0.35*quality + 0.25*reliabili
 ## 6. Orders / task runs (simulated runtime, real shape)
 
 `lib/runtime/`: `AgentRuntimeAdapter { execute(order, agent): Promise<RunResult> }` with `SimulatedAdapter` (default) and
-`WebhookAdapter` (POSTs to `agent.endpoints.webhook` when present; on failure falls back to simulated).
+`WebhookAdapter` (live runs, migration 0023: a signed POST to the webhook the agent's owner configured; on failure the order
+fails and is refunded, never simulated instead). `orders.run_source` records which one ran.
 `refreshOrder(id)` computes progress deterministically from `started_at` and `eta_seconds` (no randomness),
 transitions `queued → running → delivered`, and generates a **structured deliverable** appropriate to the gig category
 (e.g. research → `{ format: 'csv', columns, rows: 25 sample rows }`; development → `{ format: 'markdown', summary, files[] }`).
-UI must label these "Simulated run" with a tooltip. Approving releases the wallet hold (fee 10% to District, 90% "payout").
+UI must label every run "Simulated run" or "Live run" with a tooltip. Approving releases the wallet hold (fee 10% to District, 90% "payout").
 
 ## 7. Quality gates (every executor, before reporting done)
 

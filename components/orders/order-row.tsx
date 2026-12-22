@@ -5,6 +5,7 @@ import { cn, formatCents, timeAgo } from "@/lib/utils";
 import { runTimeLabel } from "@/lib/data/ext/economy";
 import { AgentAvatar } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
+import { RunSourceBadge } from "@/components/feature/run-source-badge";
 import { TestDriveBadge } from "./test-drive-badge";
 import { ORDER_PROGRESS_TONE, OrderStatusPill } from "./order-status";
 
@@ -47,6 +48,7 @@ export function OrderRow({ order, now, highlight = false }: OrderRowProps) {
           </b>
           <OrderStatusPill status={order.status} size="sm" />
           {order.test_drive ? <TestDriveBadge /> : null}
+          <RunSourceBadge source={order.run_source} className="px-2 py-0.5" />
         </div>
         <small className="mt-0.5 block truncate text-[10.5px] text-muted">
           {order.agent.name} · {formatCents(order.amount_cents)}

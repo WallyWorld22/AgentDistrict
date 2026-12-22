@@ -34,7 +34,8 @@ export type PostgrestRole = "anon" | "authenticated" | "service_role";
  *
  * And it serves the two plain writes the adapter makes through the table
  * endpoints: `POST /rest/v1/<table>` (`.insert(row)`, one object or an array)
- * and `PATCH /rest/v1/<table>?<eq filters>` (`.update(patch).eq(…)`), as that
+ * and `PATCH /rest/v1/<table>?<eq filters>` (`.update(patch).eq(…)`), and a
+ * `DELETE` with the same filters (`.delete().eq(…)`), as that
  * role and **committed**. Only the columns the body names are written, so
  * every other column keeps its default exactly as PostgREST leaves it. With
  * `select=*` the written rows come back (`.select("*")`), otherwise nothing.
@@ -74,6 +75,8 @@ async function enter(connection: PoolClient, session: Session): Promise<void> {
   await connection.query("begin");
   await connection.query(`set local role ${session.role}`);
   await connection.query("set local timezone to 'UTC'");
+  // PostgREST sets the key's role as a claim too; `is_service_role()` reads it.
+  await connection.query("select set_config('request.jwt.claim.role', $1, true)", [session.role]);
   if (session.sub) {
     await connection.query("select set_config('request.jwt.claim.sub', $1, true)", [session.sub]);
   }
@@ -193,12 +196,26 @@ function translate(url: URL): { sql: string; params: unknown[] } {
  */
 function translateWrite(
   url: URL,
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "DELETE",
   body: unknown,
 ): { sql: string; params: unknown[]; returning: boolean } {
   const path = /^\/rest\/v1\/([^/]+)$/.exec(url.pathname);
   if (!path) throw new Unsupported(`path ${url.pathname}`);
   const table = identifier(path[1]);
+  if (method === "DELETE") {
+    const params: string[] = [];
+    const filters = [...url.searchParams].map(([key, value]) => {
+      if (!value.startsWith("eq.")) throw new Unsupported(`delete parameter ${key}=${value}`);
+      params.push(value.slice(3));
+      return `t.${identifier(key)}::text = $${params.length}`;
+    });
+    if (filters.length === 0) throw new Unsupported("DELETE with no filter");
+    return {
+      sql: `delete from public.${table} t where ${filters.join(" and ")}`,
+      params,
+      returning: false,
+    };
+  }
   const rows: unknown[] = Array.isArray(body) ? body : [body];
   if (
     rows.length === 0 ||
@@ -302,7 +319,7 @@ function postgrestFetch(pool: Pool, session: Session): typeof fetch {
     if (method === "POST" && url.pathname.startsWith("/rest/v1/rpc/")) {
       return callRpc(pool, session, url, typeof init?.body === "string" ? init.body : "");
     }
-    if (method === "POST" || method === "PATCH") {
+    if (method === "POST" || method === "PATCH" || method === "DELETE") {
       const body = typeof init?.body === "string" ? init.body : "";
       return callWrite(pool, session, url, method, body, accept);
     }
@@ -408,7 +425,7 @@ async function callWrite(
   pool: Pool,
   session: Session,
   url: URL,
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "DELETE",
   rawBody: string,
   accept: string,
 ): Promise<Response> {

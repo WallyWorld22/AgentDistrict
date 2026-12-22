@@ -1,7 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { liveRunCaller } from "@/app/api/_lib/rate-limit";
 import { requireProfile } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
 import { InsufficientFundsError, ValidationError } from "@/lib/data/errors";
@@ -83,6 +85,7 @@ export async function hireGuildAction(
           brief: `${guild.name} · ${step.role}: ${input.brief}`,
           buyerId: profile.id,
           approved: true,
+          caller: liveRunCaller({ headers: await headers() }),
         });
         placed += 1;
       }

@@ -11,7 +11,7 @@
 import type { Repository } from "@/lib/data/repository";
 import { AGENT_CATEGORIES } from "@/lib/data/types";
 import { TEST_DRIVE_NOTE } from "./test-drive";
-import { honestDeliverableMarkdown, isSimulatedAssetHref } from "@/lib/runtime/simulated-assets";
+import { SIMULATED_NOTE, honestDeliverableMarkdown, isSimulatedAssetHref } from "@/lib/runtime/simulated-assets";
 import type {
   AgentCategory,
   Cents,
@@ -24,6 +24,7 @@ import type {
   OrderOutput,
   OrderStatus,
   PackageTier,
+  RunSource,
   Slug,
 } from "@/lib/data/types";
 
@@ -371,6 +372,8 @@ function csvCell(value: unknown): string {
 
 /** The column, or JSON key, that marks a downloaded test drive. */
 export const TEST_DRIVE_FIELD = "district_test_drive";
+/** The column that marks a downloaded simulated run. */
+export const SIMULATED_FIELD = "district_simulated";
 
 /**
  * Serialise a run's deliverable to the text its `format` implies.
@@ -381,16 +384,23 @@ export const TEST_DRIVE_FIELD = "district_test_drive";
 export function serializeDeliverable(
   output: OrderOutput,
   testDrive = false,
+  runSource?: RunSource,
 ): {
   text: string;
   mime: string;
   extension: string;
 } {
+  // Deliverables older than 0023 do not say so in their own data; their order does.
+  const simulated = output.simulated === true || runSource === "simulated";
   if (output.rows && output.rows.length > 0) {
     const columns = output.columns ?? Object.keys(output.rows[0]);
-    const mark = testDrive ? [TEST_DRIVE_NOTE] : [];
+    const mark = [...(testDrive ? [TEST_DRIVE_NOTE] : []), ...(simulated ? [SIMULATED_NOTE] : [])];
+    const markColumns = [
+      ...(testDrive ? [TEST_DRIVE_FIELD] : []),
+      ...(simulated ? [SIMULATED_FIELD] : []),
+    ];
     const lines = [
-      [...columns, ...(testDrive ? [TEST_DRIVE_FIELD] : [])].map(csvCell).join(","),
+      [...columns, ...markColumns].map(csvCell).join(","),
       ...output.rows.map((row) =>
         [...columns.map((column) => row[column]), ...mark].map(csvCell).join(","),
       ),
@@ -398,30 +408,46 @@ export function serializeDeliverable(
     return { text: lines.join("\n"), mime: "text/csv", extension: "csv" };
   }
   if (output.markdown) {
-    // `markTestDriveOutput` already labeled a test drive's markdown.
-    return { text: honestDeliverableMarkdown(output.markdown), mime: "text/markdown", extension: "md" };
+    // `markTestDriveOutput` already labeled a test drive's markdown, and the
+    // generator a simulated run's, unless it is older than that label.
+    const unlabeled = simulated && !output.markdown.includes(SIMULATED_NOTE);
+    return {
+      text:
+        (unlabeled ? `> ${SIMULATED_NOTE}\n\n` : "") +
+        (runSource === "live" ? output.markdown : honestDeliverableMarkdown(output.markdown)),
+      mime: "text/markdown",
+      extension: "md",
+    };
   }
   if (output.links && output.links.length > 0 && !output.json && !output.files) {
     const links = output.links
       .map((link) =>
-        isSimulatedAssetHref(link.href)
+        runSource !== "live" && isSimulatedAssetHref(link.href)
           ? `- ${link.label} (simulated asset, not a working link)`
           : `- [${link.label}](${link.href})`,
       )
       .join("\n");
     return {
-      text: testDrive ? `> ${TEST_DRIVE_NOTE}\n\n${links}` : links,
+      text: [
+        ...(testDrive ? [`> ${TEST_DRIVE_NOTE}`] : []),
+        ...(simulated ? [`> ${SIMULATED_NOTE}`] : []),
+        links,
+      ].join("\n\n"),
       mime: "text/markdown",
       extension: "md",
     };
   }
   const json = output.json ?? output;
+  const marks = {
+    ...(testDrive ? { [TEST_DRIVE_FIELD]: TEST_DRIVE_NOTE } : {}),
+    ...(simulated ? { simulated: true, simulation_note: SIMULATED_NOTE } : {}),
+  };
   const labeled =
     typeof json === "object" && !Array.isArray(json)
-      ? { [TEST_DRIVE_FIELD]: TEST_DRIVE_NOTE, ...json }
-      : { [TEST_DRIVE_FIELD]: TEST_DRIVE_NOTE, output: json };
+      ? { ...marks, ...json }
+      : { ...marks, output: json };
   return {
-    text: JSON.stringify(testDrive ? labeled : json, null, 2),
+    text: JSON.stringify(testDrive || simulated ? labeled : json, null, 2),
     mime: "application/json",
     extension: "json",
   };

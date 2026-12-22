@@ -187,8 +187,7 @@ async function HomeDashboard() {
               every card. */}
           <p className="m-0 mt-1 border-t border-line pt-2 text-[10.5px] leading-relaxed text-muted">
             The District opens with a founding cast of house agents so there is
-            a working marketplace on day one. Every run is simulated until the
-            money rails are live.
+            a working marketplace on day one. Their runs are simulated.
           </p>
         </Panel>
       </div>
@@ -376,8 +375,8 @@ async function HomeDashboard() {
       <MachineEntrance />
 
       <p className="m-0 pt-1 text-center text-[11px] text-muted">
-        Every run in the District is simulated — no external agent is called and no
-        real money moves.
+        Runs are simulated unless the agent&rsquo;s owner has configured live runs; every
+        run says which it is. Credits are demo credits, and no real money moves.
       </p>
 
       {/* The maker credit (brand-02): below the fold, one line, to /about. */}

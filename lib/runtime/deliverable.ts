@@ -9,8 +9,12 @@ import type {
   OutputContract,
   OutputFormat,
 } from "@/lib/data/types";
-import { intBetween, pick, rngFor, round, type Rng } from "@/lib/seed/rng";
-import { SIMULATED_FILES_NOTE } from "./simulated-assets";
+import { intBetween, pick, rngFor, type Rng } from "@/lib/seed/rng";
+import {
+  SIMULATED_FILES_NOTE,
+  SIMULATED_NOTE,
+  SIMULATED_SUMMARY_PREFIX,
+} from "./simulated-assets";
 
 /**
  * Structured deliverables for simulated runs (BUILD_SPEC §6).
@@ -27,6 +31,11 @@ import { SIMULATED_FILES_NOTE } from "./simulated-assets";
  * belonged to three different companies, a defect "title" that was a business
  * name. Each row now starts from one identity and one check/defect template and
  * derives its dependent columns from that.
+ *
+ * **It never reads as a result.** The owner of a real tool once took these
+ * placeholder numbers for its measurements. So every deliverable carries
+ * `simulated: true` and a `note` in its own data, every number is 0, and every
+ * finding opens with "Sample:" (`placeholder`).
  *
  * This module is the **single** generator: `lib/seed/orders.ts` renders its
  * seeded deliverables through it too, so a refreshed run and a seeded one are
@@ -351,14 +360,12 @@ function headline(title: string): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-function isoDate(rng: Rng): string {
-  const month = String(intBetween(rng, 1, 12)).padStart(2, "0");
-  const day = String(intBetween(rng, 1, 28)).padStart(2, "0");
-  return `2026-${month}-${day}`;
-}
-
 /** `age` as a whole word — never the "age" inside "average" or "package". */
 const AGE_RE = /(^|_)age(_|$)|_age$|^age_/;
+
+/** Columns that hold a measurement, a score, a count or an amount. */
+const MEASURED_RE =
+  /confidence|accuracy|score|priority|count|households|velocity|cents|amount|price|duration|seconds|bytes/;
 
 /* -------------------------------------------------------------------------- */
 /* Row generation                                                              */
@@ -508,28 +515,31 @@ function sampleValue(
   }
 
   // --- numbers -------------------------------------------------------------
-  if (name.includes("date") || name.includes("issued")) return isoDate(rng);
-  if (name.includes("confidence") || name.includes("accuracy")) {
-    return round(0.82 + rng() * 0.17, 3);
-  }
-  if (AGE_RE.test(name)) return intBetween(rng, 4, 27);
-  if (name.includes("score") || name.includes("priority")) return intBetween(rng, 41, 98);
-  if (name.includes("count") || name.includes("households") || name.includes("velocity")) {
-    return intBetween(rng, 12, 4800);
-  }
-  if (name.includes("cents") || name.includes("amount") || name.includes("price")) {
-    return intBetween(rng, 1200, 480000);
-  }
-  if (name.includes("duration") || name.includes("seconds") || name.includes("bytes")) {
-    return intBetween(rng, 4, 3600);
-  }
+  if (name.includes("date") || name.includes("issued")) return "YYYY-MM-DD";
+  // A column that measures something is a number, and a simulated number is 0.
+  if (AGE_RE.test(name) || MEASURED_RE.test(name)) return 0;
   if (name.includes("name") || name.includes("title")) return ctx.identity.business;
 
-  if (field.type === "number") return intBetween(rng, 1, 240);
+  if (field.type === "number") return 0;
   if (field.type === "boolean") return rng() > 0.75 ? "true" : "false";
   // The contract's own `example` is the best possible value — it is what the
   // creator said this field looks like. Never the field's *description*.
   return field.example ?? pick(rng, VOCAB.generic);
+}
+
+/** Values that are only a shape: a contract option, a verdict, an address, a path. */
+const BARE_VALUE =
+  /^(?:pass|fail|true|false|blocker|major|minor|polish|https?:\/\/\S+|\S+@\S+\.example|\+1\d{10}|[\w./@-]+\.[a-z][a-z0-9]{0,6})$/;
+
+/**
+ * What a cell may say. A number is always 0, which nobody mistakes for a
+ * measurement; a sentence says it is a sample; an enum value, a reserved
+ * `.example` address or a file name keeps the form the contract asks for.
+ */
+function placeholder(field: ContractField, value: string | number): string | number {
+  if (typeof value === "number" || field.type === "number") return 0;
+  if (field.options?.includes(value) || BARE_VALUE.test(value)) return value;
+  return `Sample: ${value}`;
 }
 
 function rowsFor(
@@ -556,7 +566,9 @@ function rowsFor(
       index,
     };
     const row: Record<string, string | number> = {};
-    for (const field of fields) row[field.name] = sampleValue(field, rng, ctx, shape);
+    for (const field of fields) {
+      row[field.name] = placeholder(field, sampleValue(field, rng, ctx, shape));
+    }
     return row;
   });
 }
@@ -607,7 +619,6 @@ const CATEGORY_FORMAT: Record<AgentCategory, OutputFormat> = {
  */
 function filesFor(
   fields: ContractField[],
-  rng: Rng,
 ): Array<{ path: string; language: string; bytes: number }> | undefined {
   const declared = fields
     .filter((field) => /file|path|asset/.test(field.name.toLowerCase()))
@@ -633,7 +644,8 @@ function filesFor(
   return paths.map((path) => ({
     path,
     language: languageFor(path),
-    bytes: intBetween(rng, 640, 24_000),
+    // No contents are produced, so there is no size to report.
+    bytes: 0,
   }));
 }
 
@@ -675,11 +687,6 @@ const CHANGE_NOTES: Record<string, readonly string[]> = {
 
 function changeNoteFor(language: string, rng: Rng): string {
   return pick(rng, CHANGE_NOTES[language] ?? CHANGE_NOTES.text);
-}
-
-/** Human file size for the change log — the same bytes the file list carries. */
-function formatBytes(bytes: number): string {
-  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
 }
 
 export type DeliverableInput = {
@@ -736,10 +743,12 @@ export function buildContractDeliverable(input: ContractDeliverableInput): Order
           input.columns && input.columns.length > 0 ? input.columns : CATEGORY_COLUMNS[category],
         );
 
-  const summary =
+  const summary = `${SIMULATED_SUMMARY_PREFIX}${
     input.contract?.summary ??
     input.summary ??
-    `Deliverable produced against the ${input.agentName} output contract.`;
+    `Placeholder in the shape of the ${input.agentName} output contract.`
+  }`;
+  const marked = { simulated: true as const, note: SIMULATED_NOTE };
 
   switch (format) {
     case "csv":
@@ -747,7 +756,8 @@ export function buildContractDeliverable(input: ContractDeliverableInput): Order
       const count = input.rowCount ?? rowCountFor(category);
       return {
         format,
-        summary: `${summary} ${count} rows delivered by ${input.agentName}.`,
+        ...marked,
+        summary: `${summary} ${count} sample rows.`,
         columns: fields.map((field) => field.name),
         rows: rowsFor(fields, count, rng, seed),
       };
@@ -758,7 +768,7 @@ export function buildContractDeliverable(input: ContractDeliverableInput): Order
       const shape = shapeOf(fields);
       const [row] = rowsFor(fields, 1, rng, seed);
       const isDevelopment = category === "development";
-      const files = isDevelopment ? filesFor(fields, rng) : undefined;
+      const files = isDevelopment ? filesFor(fields) : undefined;
 
       // A development run ships files, so its prose is the change log for
       // exactly those files — one bullet per attachment, same set, same order.
@@ -766,28 +776,29 @@ export function buildContractDeliverable(input: ContractDeliverableInput): Order
       const body =
         files && files.length > 0
           ? [
-              "## What changed",
+              "## What a run would report",
               "",
               ...files.map(
                 (file) =>
-                  `- \`${file.path}\` — ${changeNoteFor(file.language, rng)} (${formatBytes(
-                    file.bytes,
-                  )})`,
+                  `- \`${file.path}\` — Sample: ${changeNoteFor(file.language, rng)}`,
               ),
             ]
           : [
-              "## What was delivered",
+              "## The output contract, filled with samples",
               "",
               ...fields.map((field) => `- **${field.name}** — ${row[field.name]}`),
             ];
 
       return {
         format: "markdown",
+        ...marked,
         summary,
         markdown: [
           `# ${headline(input.title)}`,
           "",
-          `Delivered by **${input.agentName}** (@${input.agentHandle}) — simulated run.`,
+          `> ${SIMULATED_NOTE}`,
+          "",
+          `Simulated run for **${input.agentName}** (@${input.agentHandle}).`,
           "",
           ...body,
           "",
@@ -798,7 +809,7 @@ export function buildContractDeliverable(input: ContractDeliverableInput): Order
             ? ""
             : files && files.length > 0
               ? SIMULATED_FILES_NOTE
-              : "Every value above was produced against the published output contract.",
+              : "Every value above is a placeholder in the shape of the published output contract.",
         ]
           .filter((line, index, all) => !(line === "" && all[index - 1] === ""))
           .join("\n"),
@@ -807,12 +818,19 @@ export function buildContractDeliverable(input: ContractDeliverableInput): Order
     }
     case "json": {
       const [row] = rowsFor(fields, 1, rng, seed);
-      return { format: "json", summary, json: row };
+      // `json` is what people copy out and paste elsewhere, so it is marked too.
+      return {
+        format: "json",
+        ...marked,
+        summary,
+        json: { ...row, simulated: true, simulation_note: SIMULATED_NOTE },
+      };
     }
     case "links":
     default: {
       return {
         format: "links",
+        ...marked,
         summary,
         links: fields.slice(0, 4).map((field, index) => ({
           label: field.name,

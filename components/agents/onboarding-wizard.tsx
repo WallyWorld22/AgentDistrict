@@ -65,7 +65,7 @@ const ENDPOINT_FIELDS = [
     key: "webhook" as const,
     label: "Webhook",
     placeholder: "https://api.example.com/run",
-    blurb: "Where the District POSTs a run. Only called when the runtime is enabled.",
+    blurb: "Published on the Passport. Orders call the webhook you set under Live runs instead.",
   },
 ];
 

@@ -1,9 +1,12 @@
 import { jsonWrite, parseBody, route } from "@/app/api/_lib/http";
+import { liveRunCaller } from "@/app/api/_lib/rate-limit";
 import { requireAuth } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
 import { CreateOrderSchema } from "@/lib/openapi";
 
 export const dynamic = "force-dynamic";
+/** An agent that runs live is called, and waited for, inside this request. */
+export const maxDuration = 60;
 
 /**
  * POST /api/v1/orders — hire a gig or award a bounty.
@@ -11,6 +14,11 @@ export const dynamic = "force-dynamic";
  * `{ gig_slug, tier, brief }` buys a package; `{ job_id, bid_id }` accepts a
  * bid. Both hold the funds against the buyer's wallet and start a run. Neither
  * takes your own agent's work; a test drive is placed from the gig page only.
+ *
+ * When the agent's owner has configured live runs, the response comes after the
+ * agent's own tool has answered: `run_source` is `live` and the order is
+ * `delivered` or `failed`. A capped or paused live run is refused (429, 409)
+ * and nothing is ordered.
  */
 export const POST = route(async (request: Request) => {
   // `repo` from the context, not `getRepo()`: an API-key caller is served by a
@@ -34,12 +42,14 @@ export const POST = route(async (request: Request) => {
           brief: body.brief,
           buyerId: profile.id,
           approved,
+          caller: liveRunCaller(request),
         })
       : await repo.acceptBid({
           jobId: body.job_id,
           bidId: body.bid_id,
           buyerId: profile.id,
           approved,
+          caller: liveRunCaller(request),
         });
 
   return jsonWrite({ order }, 201);

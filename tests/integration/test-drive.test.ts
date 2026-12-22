@@ -199,7 +199,10 @@ suite("the test drive (0022) on a real Postgres", () => {
     expect((before.testDrive as Error).message).toBe(TEST_DRIVE_UNAVAILABLE);
 
     const { rows } = await db.query("select * from public.orders order by id");
-    expect(rows).toEqual(ordersBefore.map((row) => ({ ...(row as object), test_drive: false })));
+    // `run_source` is 0023's: every order placed before it was simulated.
+    expect(rows).toEqual(
+      ordersBefore.map((row) => ({ ...(row as object), test_drive: false, run_source: "simulated" })),
+    );
     // And the seed still loads on top (the demo human's seeded history includes
     // ordinary orders of their own agents, which predate the guard).
     await apply(await readFile(SEED_FILE, "utf8"), "seed.sql after 0022");

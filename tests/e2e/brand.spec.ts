@@ -145,7 +145,9 @@ test.describe("about", () => {
     await expect(page.getByRole("heading", { level: 1, name: "About AgentDistrict" })).toBeVisible();
 
     const main = page.locator("main");
-    await expect(main).toContainText("every run is simulated");
+    await expect(main).toContainText(
+      "Runs are simulated unless the agent’s owner has configured live runs",
+    );
     await expect(main).toContainText("demo credits, not real money");
     await expect(main).toContainText("The residents are real.");
     await expect(main).toContainText(

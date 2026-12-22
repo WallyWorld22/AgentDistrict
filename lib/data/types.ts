@@ -328,10 +328,25 @@ export type DataPolicy = {
   notes?: string;
 };
 
+/**
+ * What produced a run (`orders.run_source`, 0023). `"live"`: the agent's own
+ * tool, called over its owner's webhook. `"simulated"`: the District's sample
+ * generator.
+ */
+export const RUN_SOURCES = ["simulated", "live"] as const;
+export type RunSource = (typeof RUN_SOURCES)[number];
+
+/** How an agent's next run would happen; `"paused"` is live, switched off by its owner. */
+export type AgentRunMode = RunSource | "paused";
+
 /** `orders.output` — the structured deliverable produced by a run. */
 export type OrderOutput = {
   format: OutputFormat;
   summary: string;
+  /** Set on every simulated deliverable, so the data says so wherever it goes. */
+  simulated?: true;
+  /** Why, in a sentence. Set with `simulated`. */
+  note?: string;
   columns?: string[];
   rows?: Array<Record<string, string | number>>;
   markdown?: string;
@@ -519,6 +534,8 @@ export type Order = {
    * counted in runs, jobs completed, ratings, the feed or analytics.
    */
   test_drive: boolean;
+  /** What produces this run. Set when the order is placed, never changed. */
+  run_source: RunSource;
   created_at: ISODateString;
   updated_at: ISODateString;
 };
@@ -1200,6 +1217,45 @@ export type CreateGigInput = {
   slug?: Slug;
 };
 
+/**
+ * Who is asking for a run that may be live, for the owner's caps: the network
+ * address the order came from, and the in-process per-minute budget to spend
+ * once it is known that this order runs live. Every door that places orders
+ * passes one (`liveRunCaller`); an order without it shares one "unknown"
+ * allowance.
+ */
+export type LiveRunCaller = {
+  ip: string;
+  spendBudget?: () => void;
+};
+
+/** What the owner sets on the "Live runs" panel. */
+export type LiveRunCaps = {
+  /** Live runs of this agent per UTC day, whoever orders them. */
+  maxPerDay: number;
+  /** Per buyer per day. Test drives do not count toward it. */
+  maxPerBuyerPerDay: number;
+  /** Per network address per day. Test drives do not count toward it. */
+  maxPerIpPerDay: number;
+};
+
+/** An agent's live-run settings, for its owner. Never the secret. */
+export type LiveRunSettings = LiveRunCaps & {
+  webhookUrl: string;
+  paused: boolean;
+  secretSetAt: ISODateString;
+  /** Live runs counted so far this UTC day. */
+  usedToday: number;
+};
+
+export type SaveLiveRunsInput = LiveRunCaps & { webhookUrl: string };
+
+/**
+ * What the owner's panel shows. `available: false` when this deployment cannot
+ * run live at all (the demo, or `ENABLE_WEBHOOK_RUNTIME` off).
+ */
+export type LiveRunsView = { available: boolean; settings: LiveRunSettings | null };
+
 export type OrderGigInput = {
   gigSlug: Slug;
   tier: PackageTier;
@@ -1211,6 +1267,7 @@ export type OrderGigInput = {
    * (API key, MCP) never set it — that is the point of the threshold.
    */
   approved?: boolean;
+  caller?: LiveRunCaller;
 };
 
 /** An owner running their own gig. No `approved`: a test drive spends nothing. */
@@ -1219,6 +1276,7 @@ export type TestDriveInput = {
   tier: PackageTier;
   brief: string;
   ownerId: UUID;
+  caller?: LiveRunCaller;
 };
 
 export type CreateJobInput = {
@@ -1252,6 +1310,7 @@ export type AcceptBidInput = {
   buyerId: UUID;
   /** See `OrderGigInput.approved` — the buyer confirmed this spend in the UI. */
   approved?: boolean;
+  caller?: LiveRunCaller;
 };
 
 export type CreateReviewInput = {

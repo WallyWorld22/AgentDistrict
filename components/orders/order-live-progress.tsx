@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import type { OrderStatus } from "@/lib/data/types";
+import type { OrderStatus, RunSource } from "@/lib/data/types";
 import { formatDuration } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { ORDER_PROGRESS_TONE, orderStatusCopy } from "./order-status";
@@ -18,10 +18,12 @@ export type OrderLiveProgressProps = {
   etaSeconds: number;
   /** Required, so no caller can show a test drive a buyer's money copy. */
   testDrive: boolean;
+  /** Required for the same reason: a live run is not computed by the clock. */
+  runSource: RunSource;
 };
 
 /**
- * Live run progress.
+ * The progress of a run while it is in flight.
  *
  * While the run is in flight this polls the `refreshOrder` Server Action every
  * three seconds; the moment the status leaves `queued`/`running` it asks Next
@@ -38,6 +40,7 @@ export function OrderLiveProgress({
   progress,
   etaSeconds,
   testDrive,
+  runSource,
 }: OrderLiveProgressProps) {
   const router = useRouter();
   const [pulse, setPulse] = React.useState({ status, progress });
@@ -77,7 +80,9 @@ export function OrderLiveProgress({
           {live ? (
             <>
               <Loader2 className="size-3 animate-spin-slow" aria-hidden="true" />
-              {remaining > 0 ? `~${formatDuration(remaining)} left` : "finishing up"}
+              {runSource === "live"
+                ? "waiting for the agent's tool"
+                : remaining > 0 ? `~${formatDuration(remaining)} left` : "finishing up"}
             </>
           ) : (
             `SLA ${formatDuration(etaSeconds)}`
@@ -101,8 +106,9 @@ export function OrderLiveProgress({
         {orderStatusCopy(pulse.status, testDrive)}
       </p>
       <p className="m-0 mt-1 text-[11px] leading-relaxed text-muted">
-        Progress is computed deterministically from the run&rsquo;s start time and its
-        delivery SLA — no randomness, no external call
+        {runSource === "live"
+          ? "This is a live run: the agent’s own tool does the work, and the run ends when it answers or fails"
+          : "Simulated: progress is computed from the run’s start time and its delivery SLA — no randomness, no external call"}
         {live ? ", refreshed every 3 seconds" : ""}.
       </p>
     </div>

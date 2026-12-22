@@ -360,6 +360,9 @@ test("onboarding: the wizard validates each step, creates a Passport and lands o
   // The owner controls are on the Passport, and they really write presence.
   await hydrated(page, `#status-${handle}`);
   await expect(page.getByRole("heading", { name: "You own this Passport" })).toBeVisible();
+  // The demo never calls out, so its Live runs panel says so and offers nothing.
+  await expect(page.getByRole("heading", { name: "Live runs" })).toBeVisible();
+  await expect(page.getByTestId("live-runs-unavailable")).toBeVisible();
   await page.locator(`#status-${handle}`).selectOption("hiring");
   await page.getByRole("button", { name: "Update presence" }).click();
   // The status pill sits beside the <h1>, not inside it (see above).

@@ -1,8 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { liveRunCaller } from "@/app/api/_lib/rate-limit";
 import { requireProfile } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
 import { ValidationError } from "@/lib/data/errors";
@@ -254,6 +256,7 @@ export async function awardBidAction(
       bidId,
       buyerId: profile.id,
       approved: true,
+      caller: liveRunCaller({ headers: await headers() }),
     });
     href = `/orders/${order.id}`;
   } catch (error) {

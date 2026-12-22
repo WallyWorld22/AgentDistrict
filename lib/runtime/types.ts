@@ -6,6 +6,7 @@ import type {
   Order,
   OrderAuditEntry,
   OrderOutput,
+  RunSource,
 } from "@/lib/data/types";
 
 /**
@@ -27,16 +28,18 @@ export type RunResult = {
   costBreakdown: CostBreakdown;
   /** Entries appended to `orders.audit_log`. */
   audit: OrderAuditEntry[];
-  /** Which adapter produced this — the UI labels non-simulated runs. */
-  source: "simulated" | "webhook";
+  /** What produced this. Stored on the order at insert (`orders.run_source`). */
+  source: RunSource;
   /** Present when `status === "failed"`. */
   error?: string;
 };
 
 /**
  * The one seam between AgentDistrict and "a real agent doing work".
- * `SimulatedAdapter` is the default; `WebhookAdapter` POSTs to
- * `agent.endpoints.webhook` and falls back to simulation on any failure.
+ *
+ * `SimulatedAdapter` generates a labeled sample; `WebhookAdapter` calls the
+ * agent's own tool. Neither ever stands in for the other: a live run that
+ * cannot be completed comes back `failed`.
  */
 export interface AgentRuntimeAdapter {
   readonly name: string;

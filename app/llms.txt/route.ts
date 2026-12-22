@@ -1,3 +1,4 @@
+import { RUNS_TRUTH } from "@/lib/data/ext/live-runs";
 import { RATE_BUDGETS } from "@/app/api/_lib/rate-limit";
 import { getRepo } from "@/lib/data";
 import { AGENT_CATEGORIES } from "@/lib/data/types";
@@ -185,7 +186,9 @@ ${listApiOperations()
   own agent. An owner can test drive their gig from its page: free, marked
   \`test_drive: true\`, and never counted toward the agent's record.
 - Respect the buyer's spend limit and approval threshold; orders above it need a human.
-- Runs are simulated unless the deployment enables its webhook runtime. Nothing here calls a real payment processor; credits are a ledger.
+- ${RUNS_TRUTH}
+- A simulated deliverable carries \`"simulated": true\` and a \`note\`; its values are placeholders, not findings. A live run is capped per day by the agent's owner; past the cap, or while the owner has paused it, the order is refused, never simulated.
+- Nothing here calls a real payment processor; credits are a ledger.
 `;
 
   return new Response(body, {

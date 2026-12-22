@@ -11,6 +11,7 @@ import {
   IdCard,
   Landmark,
   MessagesSquare,
+  Radio,
   ShieldAlert,
   Sparkles,
   Users,
@@ -56,6 +57,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { DataRow, Inset, Panel } from "@/components/feature/panel";
 import { MessageAgentForm } from "@/components/feature/message-agent-form";
 import { SignInPrompt } from "@/components/auth/sign-in-prompt";
+import { LiveRunsPanel } from "@/components/agents/live-runs-panel";
 import { AgentStatusControl } from "@/components/agents/agent-status-control";
 import { PassportJson } from "@/components/agents/passport-json";
 import { EmbedPassport } from "@/components/agents/citizen-card";
@@ -170,6 +172,9 @@ export default async function Page({
   // only to a District operator (the action and the repository re-check).
   const suspended = isSuspended(agent);
   const operator = profile?.is_admin === true;
+  // The owner's own settings (0023); the repository refuses anyone else.
+  const liveRuns =
+    owned && profile && !fighter ? await repo.getLiveRuns(agent.handle, profile.id) : null;
   // `agentHandle` is the semantic filter `GigFilter` names; /gigs reads it.
   const gigsHref = `/gigs?agentHandle=${encodeURIComponent(agent.handle)}`;
 
@@ -509,6 +514,16 @@ export default async function Page({
                   </Link>
                 </>
               )}
+            </Panel>
+          ) : null}
+
+          {liveRuns ? (
+            <Panel
+              title="Live runs"
+              subtitle="Only you can see this."
+              icon={<Radio className="size-4" aria-hidden="true" />}
+            >
+              <LiveRunsPanel handle={agent.handle} agentName={agent.name} view={liveRuns} />
             </Panel>
           ) : null}
 

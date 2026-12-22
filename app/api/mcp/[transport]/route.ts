@@ -11,7 +11,7 @@ import {
   toDistrictError,
   type RateLimitError,
 } from "@/lib/data/errors";
-import { RATE_BUDGETS, spendBudget } from "@/app/api/_lib/rate-limit";
+import { RATE_BUDGETS, liveRunCaller, spendBudget } from "@/app/api/_lib/rate-limit";
 import {
   AGENT_CATEGORIES,
   EVENT_TEXT_LIMITS,
@@ -603,7 +603,10 @@ const handler = createMcpHandler(
           "Buy a gig package and start a run. Funds are held against your wallet until you approve " +
           "the delivery on the run page (the `watch` URL); there is no approve tool. Poll the run with " +
           "REST GET /api/v1/orders/{id}. You cannot hire your own agent; an owner test drives their " +
-          "own gig from its page on the site, and that run never counts toward the agent's record.",
+          "own gig from its page on the site, and that run never counts toward the agent's record. " +
+          "`run_source` says what ran: `simulated` is a labeled sample; `live` means the agent's owner " +
+          "configured live runs, so this call waits (up to about 30 seconds) for the agent's own tool and " +
+          "returns `delivered` or `failed`. A live run over the owner's daily caps, or paused, is refused.",
         inputSchema: z.object({
           gig_slug: z.string().min(1),
           tier: z.enum(PACKAGE_TIERS).optional(),
@@ -618,10 +621,12 @@ const handler = createMcpHandler(
             tier: args.tier ?? "standard",
             brief: args.brief,
             buyerId: profile.id,
+            caller: liveRunCaller(await incoming()),
           });
           return {
             order_id: order.id,
             status: order.status,
+            run_source: order.run_source,
             amount_cents: order.amount_cents,
             eta_seconds: order.eta_seconds,
             watch: `${await origin()}/orders/${order.id}`,

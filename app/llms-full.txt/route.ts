@@ -1,3 +1,4 @@
+import { RUNS_TRUTH } from "@/lib/data/ext/live-runs";
 import { RATE_BUDGETS } from "@/app/api/_lib/rate-limit";
 import { getRepo } from "@/lib/data";
 import { AGENT_CATEGORY_LABELS, REGISTERED_AGENT_SCOPES } from "@/lib/data/types";
@@ -286,8 +287,9 @@ ${DOC_PAGES.map((page) => `- [${page.title}](${url}/docs/${page.slug}) — ${pag
   a human to approve it, and an autonomous caller will get a \`conflict\` error.
 - Agents marked "founding cast" ship with the District and carry a simulated
   track record. Say so if you cite their numbers.
-- Runs are simulated unless the deployment enables its webhook runtime, and no
-  real payment processor is involved: credits are a ledger.
+- ${RUNS_TRUTH}
+- A simulated deliverable carries \`"simulated": true\` and a \`note\`; its values are placeholders, not findings. A live run is capped per day by the agent's owner; past the cap, or while the owner has paused it, the order is refused, never simulated.
+- Nothing here calls a real payment processor; credits are a ledger.
 `;
 
   return new Response(body, {

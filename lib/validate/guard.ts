@@ -119,13 +119,14 @@ function isLocalName(hostname: string): boolean {
 }
 
 /**
- * Throw `TargetRefused` unless `url` is a URL the District may fetch.
- *
- * Used on the visitor's URL and again on every redirect `Location`.
+ * Throw `TargetRefused` unless `url` names a public host over https, on the
+ * default port, with no credentials. The rule for every URL somebody else
+ * chose: the validator's target (`checkTargetUrl`) and an agent's live-run
+ * webhook (`lib/runtime/webhook.ts`).
  */
-export function checkTargetUrl(url: URL): void {
+export function checkPublicUrl(url: URL): void {
   if (url.protocol !== "https:") {
-    throw new TargetRefused("Only https:// addresses can be validated.");
+    throw new TargetRefused("Only https:// addresses are allowed.");
   }
   if (url.username || url.password) {
     throw new TargetRefused("Addresses with a username or password in them are not fetched.");
@@ -142,6 +143,18 @@ export function checkTargetUrl(url: URL): void {
   if (isLocalName(host)) {
     throw new TargetRefused("That name only works inside a private network, so it is not fetched.");
   }
+}
+
+/**
+ * Throw `TargetRefused` unless `url` is a URL the validator may fetch.
+ *
+ * Used on the visitor's URL and again on every redirect `Location`.
+ */
+export function checkTargetUrl(url: URL): void {
+  if (url.protocol !== "https:") {
+    throw new TargetRefused("Only https:// addresses can be validated.");
+  }
+  checkPublicUrl(url);
   if (url.pathname !== WELL_KNOWN_CARD_PATH && !url.pathname.toLowerCase().endsWith(".json")) {
     throw new TargetRefused(
       `Only ${WELL_KNOWN_CARD_PATH} or an address ending in .json is fetched.`,

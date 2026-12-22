@@ -14,6 +14,7 @@ afterEach(cleanup);
 function copy(status: OrderStatus, testDrive: boolean): string {
   render(
     <OrderLiveProgress
+      runSource="simulated"
       orderId="run"
       status={status}
       progress={50}

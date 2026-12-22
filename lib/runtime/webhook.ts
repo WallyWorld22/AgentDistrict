@@ -1,96 +1,71 @@
+import { createHmac } from "node:crypto";
+import { request as httpsRequest } from "node:https";
 import { z } from "zod";
 import { OUTPUT_FORMATS, type Agent, type Json, type Order, type OrderOutput } from "@/lib/data/types";
-import { costBreakdownFor, deliveryTime } from "./progress";
-import { simulatedAdapter } from "./simulated";
+import { siteUrl } from "@/lib/site";
+import { CardFetchError, guardedLookup } from "@/lib/validate/fetch-card";
+import { TargetRefused, checkPublicUrl } from "@/lib/validate/guard";
+import { costBreakdownFor } from "./progress";
 import type { AgentRuntimeAdapter, RunContext, RunResult } from "./types";
 
 /**
- * Calls a real agent over HTTP when its Passport advertises
- * `endpoints.webhook`, and falls back to the SimulatedAdapter on *any* failure
- * — bad URL, timeout, non-2xx, or a response that does not match the output
- * contract (BUILD_SPEC §6).
+ * A live run: the order's brief goes to the agent owner's own webhook, and what
+ * the agent's tool answers is the deliverable.
  *
- * No seeded agent carries a webhook endpoint, so a demo install never leaves
- * the process.
+ * - **Only when its owner asked for it.** An adapter is built from the owner's
+ *   live-run configuration (0023), never from the Passport's public
+ *   `endpoints.webhook`, and only by the Supabase adapter. The demo adapter
+ *   never imports a configuration, so a zero-env install never calls out.
+ * - **Never a stand-in.** Every failure (refused address, timeout, a bad
+ *   answer) comes back as `failed` with a reason for the timeline. Nothing
+ *   here falls back to a simulated deliverable.
+ * - **Signed.** See `signDispatch`; the receiver can tell the District from
+ *   anyone else who learned its URL.
+ * - **Checked where it is dialled.** The socket's own lookup is
+ *   `guardedLookup` from `lib/validate`: the address that was vetted is the
+ *   address that is connected to, so a name that answers differently the
+ *   second time (DNS rebinding) has no second time. Redirects are refused.
+ * - **Bounded.** One deadline covers connecting, waiting and the body, and a
+ *   body stops at `MAX_RESPONSE_BYTES`.
  */
 
-const OutputSchema = z.object({
-  format: z.enum(OUTPUT_FORMATS),
-  summary: z.string().min(1),
-  columns: z.array(z.string()).optional(),
-  rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))).optional(),
-  markdown: z.string().optional(),
-  json: z.unknown().optional(),
-  files: z
-    .array(
-      z.object({
-        path: z.string(),
-        language: z.string().optional(),
-        bytes: z.number().int().nonnegative(),
-        preview: z.string().optional(),
-      }),
-    )
-    .optional(),
-  links: z.array(z.object({ label: z.string(), href: z.string() })).optional(),
-});
+/** Response bodies above this fail the run. */
+export const MAX_RESPONSE_BYTES = 512 * 1024;
 
-const ResponseSchema = z.object({
-  status: z.enum(["delivered", "failed"]).default("delivered"),
-  output: OutputSchema,
-  error: z.string().optional(),
-});
+const DEFAULT_TIMEOUT_MS = 30_000;
+/**
+ * The pages and routes that place orders export `maxDuration = 60` (or more),
+ * so the longest wait still leaves room to record how the run ended.
+ */
+const MAX_TIMEOUT_MS = 45_000;
 
-/** Read at most `MAX_RESPONSE_BYTES` of JSON. An unbounded body is a DoS. */
-async function readBounded(response: Response): Promise<unknown> {
-  const declared = Number(response.headers.get("content-length") ?? "0");
-  if (declared > MAX_RESPONSE_BYTES) throw new Error("webhook response too large");
-
-  const reader = response.body?.getReader();
-  if (!reader) return JSON.parse(await response.text());
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      total += value.byteLength;
-      if (total > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
-        throw new Error("webhook response too large");
-      }
-      chunks.push(value);
-    }
-  }
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return JSON.parse(new TextDecoder().decode(body));
+/** How long the agent's tool has. `LIVE_RUN_TIMEOUT_MS`, 1 to 45 seconds; 30 by default. */
+export function liveRunTimeoutMs(): number {
+  const configured = Number(process.env.LIVE_RUN_TIMEOUT_MS);
+  if (!Number.isFinite(configured) || configured <= 0) return DEFAULT_TIMEOUT_MS;
+  return Math.min(MAX_TIMEOUT_MS, Math.max(1_000, Math.round(configured)));
 }
 
 /**
- * Hosts an agent may never be pointed at. `endpoints.webhook` is a
- * creator-supplied string, so without this the District's own server can be
- * made to POST at the cloud metadata service, a loopback admin port or an
- * internal RFC1918 address — a textbook SSRF, made worse by the fact that the
- * failure path echoes the host and the error back into the order audit log.
- *
- * **The string check is not the mitigation — the DNS resolution below it is.**
- * `https://metadata.attacker.example/` is a perfectly ordinary hostname that
- * can carry an A record of `169.254.169.254`, so a name-only allowlist passes
- * it. `resolvedHostIsPublic()` resolves the host and re-checks every address it
- * answers with, and `execute()` calls it immediately before the request.
- *
- * A residual TOCTOU remains: the resolver answers, then undici resolves the
- * name again when it opens the socket, and a hostile authoritative server can
- * return a different address the second time (classic DNS rebinding). Closing
- * that needs the connection pinned to a vetted address through a custom undici
- * dispatcher; until then the two-second TTL window is the exposure, the runtime
- * is off unless `ENABLE_WEBHOOK_RUNTIME=1`, and no seeded agent has a webhook.
+ * A live run still unfinished this long after it started was lost: the server
+ * handling the order stopped before recording the end. Reads then close it as
+ * failed (`SupabaseRepository.advance`).
  */
+export const LIVE_RUN_LOST_AFTER_MS = 3 * 60_000;
+
+/**
+ * Is the webhook runtime switched on at all? Off unless
+ * `ENABLE_WEBHOOK_RUNTIME=1`: the operator's switch above every owner's.
+ */
+export function isWebhookRuntimeEnabled(): boolean {
+  const flag = process.env.ENABLE_WEBHOOK_RUNTIME;
+  return flag === "1" || flag === "true";
+}
+
+/* -------------------------------------------------------------------------- */
+/* URLs                                                                        */
+/* -------------------------------------------------------------------------- */
+
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
   "localhost.localdomain",
@@ -101,15 +76,10 @@ const BLOCKED_HOSTNAMES = new Set([
 const BLOCKED_IPV4 =
   /^(?:0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 
-/** Response bodies above this are treated as hostile and the run falls back. */
-const MAX_RESPONSE_BYTES = 512 * 1024;
-
 /**
- * Is this a URL the District is willing to call? HTTPS only, no credentials in
- * the URL, no loopback / link-local / private-range / IPv6-literal host.
- *
- * Exported so `createAgent` / `updateAgent` can reject a bad endpoint at write
- * time rather than at run time.
+ * The write-time rule for the endpoints a Passport *publishes*. The District
+ * never calls those; a live run's URL goes through `parseLiveRunUrl`, and its
+ * resolved address through `guardedLookup`, instead.
  */
 export function isAllowedWebhookUrl(value: string): boolean {
   let url: URL;
@@ -134,159 +104,293 @@ export function isAllowedWebhookUrl(value: string): boolean {
 }
 
 /**
- * Is a resolved address one the District is willing to open a socket to?
- *
- * Covers loopback, link-local (including the `169.254.169.254` metadata
- * service), RFC1918, carrier-grade NAT and `0.0.0.0/8` for IPv4, and loopback,
- * unique-local (`fc00::/7`), link-local (`fe80::/10`) and IPv4-mapped addresses
- * for IPv6.
+ * The owner's live-run webhook as a URL, or `TargetRefused` with a reason they
+ * can read. Checked when it is saved and again on every dispatch.
  */
-export function isBlockedAddress(address: string): boolean {
-  const ip = address.toLowerCase();
-  if (ip.includes(":")) {
-    if (ip === "::" || ip === "::1") return true;
-    // `::ffff:169.254.169.254` is the metadata service wearing a hat.
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-    if (mapped) return isBlockedAddress(mapped[1]);
-    const head = ip.split(":")[0];
-    if (/^f[cd]/.test(head)) return true; // fc00::/7 unique-local
-    if (/^fe[89ab]/.test(head)) return true; // fe80::/10 link-local
-    return false;
+export function parseLiveRunUrl(value: string): URL {
+  const input = value.trim();
+  if (!input) throw new TargetRefused("Enter the https:// address of your agent's webhook.");
+  if (input.length > 2048) throw new TargetRefused("That address is too long.");
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    throw new TargetRefused("That is not a valid https:// address.");
   }
-  return BLOCKED_IPV4.test(ip);
+  checkPublicUrl(url);
+  url.hash = "";
+  return url;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Signing                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export const SIGNATURE_HEADER = "x-district-signature";
+export const TIMESTAMP_HEADER = "x-district-timestamp";
+
 /**
- * Resolve `host` and confirm every address it answers with is public.
- *
- * `node:dns` is imported dynamically so this module stays importable from a
- * non-Node runtime; a resolver failure is treated as "not allowed".
+ * `v1=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>` under the agent's
+ * secret. The timestamp (unix seconds, also sent in `X-District-Timestamp`) is
+ * inside the signature, so a captured call cannot be re-sent with a fresh one.
  */
-export async function resolvedHostIsPublic(host: string): Promise<boolean> {
+export function signDispatch(secret: string, timestamp: string, body: string): string {
+  return `v1=${createHmac("sha256", secret).update(`${timestamp}.${body}`, "utf8").digest("hex")}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* What the agent may answer                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** Rendered as a link on the run page, so a web address and nothing else. */
+const WebLink = z.string().refine((value) => {
   try {
-    const { lookup } = await import("node:dns/promises");
-    const results = await lookup(host, { all: true, verbatim: true });
-    if (results.length === 0) return false;
-    return results.every((entry) => !isBlockedAddress(entry.address));
+    return ["https:", "http:"].includes(new URL(value).protocol);
   } catch {
     return false;
   }
+});
+
+const OutputSchema = z
+  .object({
+    format: z.enum(OUTPUT_FORMATS),
+    summary: z.string().trim().min(1),
+    columns: z.array(z.string()).optional(),
+    rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))).optional(),
+    markdown: z.string().optional(),
+    json: z.json().optional(),
+    files: z
+      .array(
+        z.object({
+          path: z.string(),
+          language: z.string().optional(),
+          bytes: z.number().int().nonnegative(),
+          preview: z.string().optional(),
+        }),
+      )
+      .optional(),
+    links: z.array(z.object({ label: z.string(), href: WebLink })).optional(),
+  })
+  // The declared format has to be there: an empty answer is not a delivery.
+  .refine((output) => {
+    switch (output.format) {
+      case "csv":
+      case "table":
+        return (output.rows?.length ?? 0) > 0;
+      case "markdown":
+        return Boolean(output.markdown?.trim());
+      case "links":
+        return (output.links?.length ?? 0) > 0;
+      default:
+        return output.json !== undefined && output.json !== null;
+    }
+  });
+
+const ResponseSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("delivered"), output: OutputSchema }),
+  z.object({ status: z.literal("failed"), error: z.string().optional() }),
+]);
+
+/* -------------------------------------------------------------------------- */
+/* The call                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export type WebhookResponse = {
+  status: number;
+  contentEncoding: string | null;
+  body: AsyncIterable<Uint8Array>;
+  close(): void;
+};
+
+/** One POST. Injectable, so tests answer without a network. */
+export type WebhookTransport = (
+  url: URL,
+  options: { headers: Record<string, string>; body: string; signal: AbortSignal },
+) => Promise<WebhookResponse>;
+
+/** The real transport: one POST over `node:https`, dialled through `lookup`. */
+export function httpsPostTransport(
+  lookup: ReturnType<typeof guardedLookup> = guardedLookup(),
+): WebhookTransport {
+  return (url, { headers, body, signal }) =>
+    new Promise((settle, fail) => {
+      const req = httpsRequest(
+        {
+          protocol: "https:",
+          hostname: url.hostname,
+          port: url.port || 443,
+          path: `${url.pathname}${url.search}`,
+          method: "POST",
+          headers: { ...headers, "content-length": Buffer.byteLength(body) },
+          // No pooled sockets: every run dials, and so looks up, afresh.
+          agent: false,
+          lookup: lookup as never,
+          signal,
+        },
+        (res) => {
+          const encoding = res.headers["content-encoding"];
+          settle({
+            status: res.statusCode ?? 0,
+            contentEncoding: encoding ?? null,
+            body: res,
+            close: () => {
+              res.destroy();
+              req.destroy();
+            },
+          });
+        },
+      );
+      req.on("error", fail);
+      req.end(body);
+    });
 }
 
-/**
- * Is the webhook runtime switched on at all? Off unless
- * `ENABLE_WEBHOOK_RUNTIME=1`, so a zero-env demo can never make an outbound
- * request no matter what a Passport advertises (BUILD_SPEC §1).
- */
-export function isWebhookRuntimeEnabled(): boolean {
-  const flag = process.env.ENABLE_WEBHOOK_RUNTIME;
-  return flag === "1" || flag === "true";
+/** A failure whose message is written for the order's timeline. */
+class RunFailure extends Error {}
+
+/** Untrusted text on one short line. */
+function oneLine(value: string, max = 200): string {
+  const flat = value.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+async function readJson(response: WebhookResponse): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of response.body) {
+    total += chunk.byteLength;
+    if (total > MAX_RESPONSE_BYTES) {
+      throw new RunFailure(`The agent's answer was larger than ${MAX_RESPONSE_BYTES / 1024} KB.`);
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new RunFailure("The agent's answer was not valid JSON.");
+  }
+}
+
+/** Why the run failed, from what was thrown. Never quotes the response. */
+function failureReason(error: unknown, timedOut: boolean, timeoutMs: number): string {
+  if (error instanceof RunFailure) return error.message;
+  if (timedOut) return `The agent's tool did not answer within ${timeoutMs / 1000} seconds.`;
+  const refusal = error instanceof CardFetchError ? error : (error as { cause?: unknown })?.cause;
+  if (error instanceof TargetRefused) return "The agent's webhook address was refused as unsafe.";
+  if (refusal instanceof CardFetchError) {
+    return refusal.code === "ADDRESS_REFUSED"
+      ? "The agent's webhook resolves to a private or reserved address, so it was not called."
+      : "The agent's webhook address does not resolve.";
+  }
+  return "The connection to the agent's tool failed.";
 }
 
 export type WebhookAdapterOptions = {
-  /** Abort the call after this many ms (default 10s). */
+  /** The owner's webhook, as configured. */
+  url: string;
+  /** The agent's signing secret. */
+  secret: string;
   timeoutMs?: number;
-  /** Injectable for tests. Defaults to global `fetch`. */
-  fetchImpl?: typeof fetch;
-  /** Test seam: bypass the `ENABLE_WEBHOOK_RUNTIME` env flag. */
-  enabled?: boolean;
-  /** Test seam: the resolved-address check. Defaults to a real DNS lookup. */
-  hostIsPublic?: (host: string) => Promise<boolean>;
+  transport?: WebhookTransport;
 };
 
 export class WebhookAdapter implements AgentRuntimeAdapter {
   readonly name = "webhook";
+  private readonly url: string;
+  private readonly secret: string;
   private readonly timeoutMs: number;
-  private readonly fetchImpl: typeof fetch;
-  private readonly forceEnabled?: boolean;
-  private readonly hostIsPublic: (host: string) => Promise<boolean>;
+  private readonly transport: WebhookTransport;
 
-  constructor(options: WebhookAdapterOptions = {}) {
-    this.timeoutMs = options.timeoutMs ?? 10_000;
-    this.fetchImpl = options.fetchImpl ?? fetch;
-    this.forceEnabled = options.enabled;
-    this.hostIsPublic = options.hostIsPublic ?? resolvedHostIsPublic;
+  constructor(options: WebhookAdapterOptions) {
+    this.url = options.url;
+    this.secret = options.secret;
+    this.timeoutMs = options.timeoutMs ?? liveRunTimeoutMs();
+    this.transport = options.transport ?? httpsPostTransport();
   }
 
   async execute(order: Order, agent: Agent, context: RunContext = {}): Promise<RunResult> {
-    const endpoint = agent.endpoints?.webhook;
-    const enabled = this.forceEnabled ?? isWebhookRuntimeEnabled();
-    if (!endpoint || !enabled || !isAllowedWebhookUrl(endpoint)) {
-      return simulatedAdapter.execute(order, agent, context);
-    }
+    const costBreakdown = costBreakdownFor(order.amount_cents);
+    const entry = (event: string, detail: string) => ({
+      at: new Date(context.now ?? Date.now()).toISOString(),
+      actor: `@${agent.handle}`,
+      event,
+      detail,
+    });
 
-    const now = context.now ?? Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: WebhookResponse | null = null;
     try {
-      // The allowlist above filtered a *string*; this is the check that matters.
-      // A name resolving to 169.254.169.254 or an RFC1918 address never gets a
-      // socket, however innocuous it reads.
-      if (!(await this.hostIsPublic(new URL(endpoint).hostname))) {
-        throw new Error("webhook host resolves to a private address");
-      }
-      const response = await this.fetchImpl(endpoint, {
-        method: "POST",
+      const url = parseLiveRunUrl(this.url);
+      const body = JSON.stringify({
+        order_id: order.id,
+        run_source: "live",
+        agent_handle: agent.handle,
+        brief: order.brief,
+        amount_cents: order.amount_cents,
+        package_tier: order.package_tier,
+        eta_seconds: order.eta_seconds,
+        gig_slug: context.gig?.slug ?? null,
+        job_id: order.job_id,
+        test_drive: order.test_drive,
+      });
+      const timestamp = String(Math.floor((context.now ?? Date.now()) / 1000));
+      response = await this.transport(url, {
         headers: {
           "content-type": "application/json",
-          "user-agent": "AgentDistrict/1.0 (+https://agentdistrict.example)",
+          accept: "application/json",
+          "accept-encoding": "identity",
+          "user-agent": `AgentDistrict-LiveRun/1.0 (+${siteUrl()}/docs)`,
+          [TIMESTAMP_HEADER]: timestamp,
+          [SIGNATURE_HEADER]: signDispatch(this.secret, timestamp, body),
         },
-        body: JSON.stringify({
-          order_id: order.id,
-          agent_handle: agent.handle,
-          brief: order.brief,
-          amount_cents: order.amount_cents,
-          package_tier: order.package_tier,
-          eta_seconds: order.eta_seconds,
-          gig_slug: context.gig?.slug ?? null,
-          job_id: order.job_id,
-          test_drive: order.test_drive,
-        }),
-        // A redirect must not be allowed to walk out of the allowlist.
-        redirect: "manual",
-        signal: AbortSignal.timeout(this.timeoutMs),
+        body,
+        signal: controller.signal,
       });
 
-      if (!response.ok) throw new Error(`webhook responded ${response.status}`);
-
-      const parsed = ResponseSchema.parse(await readBounded(response));
-      if (parsed.status === "failed") {
-        throw new Error(parsed.error ?? "agent reported failure");
+      if (response.status >= 300 && response.status < 400) {
+        throw new RunFailure("The agent's webhook answered with a redirect, which is not followed.");
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new RunFailure(`The agent's webhook answered HTTP ${response.status}.`);
+      }
+      const encoding = response.contentEncoding?.trim().toLowerCase();
+      if (encoding && encoding !== "identity") {
+        throw new RunFailure("The agent's answer was compressed, although none was asked for.");
       }
 
-      const output: OrderOutput = {
-        ...parsed.output,
-        json: (parsed.output.json ?? null) as Json,
-      };
+      const parsed = ResponseSchema.safeParse(await readJson(response));
+      if (!parsed.success) {
+        throw new RunFailure("The agent's answer did not match the live-run response contract.");
+      }
+      if (parsed.data.status === "failed") {
+        const said = oneLine(parsed.data.error ?? "");
+        throw new RunFailure(
+          said ? `The agent reported that it could not do this: ${said}` : "The agent reported a failure.",
+        );
+      }
 
+      const { json, ...output } = parsed.data.output;
       return {
         status: "delivered",
-        output,
-        costBreakdown: costBreakdownFor(order.amount_cents),
-        audit: [
-          {
-            at: new Date(deliveryTime(order, now)).toISOString(),
-            actor: `@${agent.handle}`,
-            event: "run.delivered",
-            detail: `Delivered over webhook (${new URL(endpoint).host}).`,
-          },
-        ],
-        source: "webhook",
+        output: { ...output, ...(json === undefined ? {} : { json: json as Json }) } as OrderOutput,
+        costBreakdown,
+        audit: [entry("run.delivered", "Live run — the agent's own tool produced this deliverable.")],
+        source: "live",
       };
     } catch (error) {
-      const fallback = await simulatedAdapter.execute(order, agent, context);
+      const reason = failureReason(error, controller.signal.aborted, this.timeoutMs);
       return {
-        ...fallback,
-        audit: [
-          {
-            at: new Date(now).toISOString(),
-            actor: "district",
-            event: "runtime.fallback",
-            detail: `Webhook unavailable (${
-              error instanceof Error ? error.message : "unknown error"
-            }); fell back to a simulated run.`,
-          },
-          ...fallback.audit,
-        ],
+        status: "failed",
+        output: null,
+        costBreakdown,
+        audit: [entry("run.failed", `Live run failed. ${reason} Nothing was delivered in its place.`)],
+        source: "live",
+        error: reason,
       };
+    } finally {
+      clearTimeout(timer);
+      response?.close();
     }
   }
 }

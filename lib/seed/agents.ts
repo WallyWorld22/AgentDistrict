@@ -17,9 +17,9 @@ import { id } from "./uuid";
  * jobs completed, repeat-hire rate, reliability and average delivery. The
  * reference screenshot shows those numbers, so they must not drift.
  *
- * `endpoints.webhook` is deliberately absent on every seeded agent: the
- * `WebhookAdapter` in `lib/runtime` would otherwise POST to a real host from a
- * demo install. Demo runs always fall through to the SimulatedAdapter.
+ * `endpoints.webhook` is deliberately absent on every seeded agent: none of
+ * them has a tool behind it. Their runs are simulated; the District only ever
+ * calls a webhook an owner set under Live runs (0023), never this field.
  *
  * **`rating_count` and `jobs_completed` are lifetime figures, not row counts.**
  * Scout shows `4.96 (1,842)` because that is what the reference screenshot

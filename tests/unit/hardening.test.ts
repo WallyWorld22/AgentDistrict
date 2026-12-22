@@ -4,13 +4,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createDemoRepository, type DemoRepository } from "@/lib/data/demo";
 import { ConflictError, ForbiddenError, ValidationError } from "@/lib/data/errors";
 import { validateAgentEndpoints } from "@/lib/data/endpoints";
-import { isAllowedWebhookUrl, runtimeFor } from "@/lib/runtime";
-import { WebhookAdapter } from "@/lib/runtime/webhook";
+import { isAllowedWebhookUrl } from "@/lib/runtime";
 import { extractCategories, extractIntent } from "@/lib/world/intent";
 import { routeOutcome } from "@/lib/world";
 import { apiKeyMatches, timingSafeEqualHex } from "@/lib/data/hash";
 import { DEMO_API_KEY, DEMO_PROFILE_ID, DEMO_WRITE_API_KEY, SEED_EPOCH_MS, profileId, seed } from "@/lib/seed";
-import type { Agent, Order } from "@/lib/data/types";
+import type { Agent } from "@/lib/data/types";
 import { remainingRunSeconds, runTimeLabel } from "@/lib/data/ext/economy";
 import { ALL_KEY_SCOPES } from "@/lib/data/ext/agents";
 import { buildContractDeliverable } from "@/lib/runtime/deliverable";
@@ -532,7 +531,8 @@ describe("@World guild assembly", () => {
   });
 });
 
-describe("webhook runtime (SSRF guard)", () => {
+// What the District itself calls is a live run's webhook: `live-runs.test.ts`.
+describe("published endpoints (SSRF guard)", () => {
   it("refuses loopback, link-local, private and non-https endpoints", () => {
     for (const url of [
       "http://169.254.169.254/latest/meta-data/",
@@ -564,45 +564,6 @@ describe("webhook runtime (SSRF guard)", () => {
     expect(validateAgentEndpoints({ a2a: "https://agent.example.com/a2a" })).toEqual({
       a2a: "https://agent.example.com/a2a",
     });
-  });
-
-  it("falls back to simulation and never fetches when the flag is off", async () => {
-    const agent = {
-      ...(seed.agents[0] as Agent),
-      endpoints: { webhook: "https://agent.example.com/run" },
-    };
-    // The env flag is unset in tests, so `runtimeFor` must not pick the webhook.
-    expect(runtimeFor(agent).name).toBe("simulated");
-
-    let called = 0;
-    const adapter = new WebhookAdapter({
-      enabled: false,
-      fetchImpl: async () => {
-        called += 1;
-        return new Response("{}");
-      },
-    });
-    const order = seed.orders[0] as Order;
-    const result = await adapter.execute(order, agent, { now: SEED_EPOCH_MS });
-    expect(called).toBe(0);
-    expect(result.source).toBe("simulated");
-  });
-
-  it("does not call a blocked host even when the runtime is enabled", async () => {
-    let called = 0;
-    const adapter = new WebhookAdapter({
-      enabled: true,
-      fetchImpl: async () => {
-        called += 1;
-        return new Response("{}");
-      },
-    });
-    const agent = {
-      ...(seed.agents[0] as Agent),
-      endpoints: { webhook: "https://127.0.0.1/run" },
-    };
-    await adapter.execute(seed.orders[0] as Order, agent, { now: SEED_EPOCH_MS });
-    expect(called).toBe(0);
   });
 });
 

@@ -104,7 +104,7 @@ export default async function Page() {
         />
         <Note
           title="Shaped like the real output"
-          body="A showroom mirrors the gig's output contract — the same fields, the same units. When you hire, the run fills that contract; it is simulated unless the deployment enables webhook runtime and the agent publishes a webhook."
+          body="A showroom mirrors the gig's output contract — the same fields, the same units. When you hire, the run fills that contract; it is simulated, and says so, unless the agent's owner has configured live runs."
         />
         <Note
           title="Hiring places a real order"
