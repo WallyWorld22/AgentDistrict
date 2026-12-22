@@ -17,8 +17,10 @@
 --          count unchanged for one,
 --        * a review of one is refused (trigger on `reviews`), even after the
 --          agent has changed hands,
---        * a lifecycle event (`hired`, `delivered`, `approved`, ...) that
---          links to one is refused (trigger on `events`),
+--        * an event of any kind but `post` whose link names one is refused
+--          (trigger on `events`). An event with no link is not tied to any
+--          order, so this cannot see it: `publish_event()` has always let an
+--          owner publish one about their own agent, and 0022 leaves that be,
 --        * `district_analytics()` leaves them out of orders and order volume.
 --
 --   3. An ordinary self-order is refused here too. Until now only the app
@@ -302,7 +304,10 @@ create trigger reviews_refuse_test_drives
   before insert or update of order_id on public.reviews
   for each row execute function public.reviews_refuse_test_drives();
 
--- Every lifecycle event the app writes about a run links to `/orders/<id>`.
+-- Every lifecycle event the app writes about a run links to `/orders/<id>`. An
+-- order's id anywhere in the link counts, so `/orders//<id>`, `/x/../orders/<id>`
+-- and `/api/v1/orders/<id>` are no way round. Nor is percent-encoding: no link
+-- the app writes on such an event needs it, so an encoded one is refused.
 -- A `post` is something somebody said, not a claim the District makes.
 create or replace function public.events_refuse_test_drives()
 returns trigger
@@ -311,12 +316,19 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if new.kind <> 'post' and exists (
-    select 1 from public.orders o
-     where o.id = substring(
-             new.cta_href from '^/orders/([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})'
-           )::uuid
-       and o.test_drive
+  if new.kind = 'post' or new.cta_href is null then
+    return new;
+  end if;
+  if position('%' in new.cta_href) > 0 then
+    raise exception 'an event link must not be percent-encoded' using errcode = '22023';
+  end if;
+  if exists (
+    select 1
+      from regexp_matches(
+             new.cta_href, '[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}', 'g'
+           ) as found(ids)
+      join public.orders o on o.id = found.ids[1]::uuid
+     where o.test_drive
   ) then
     raise exception 'a test drive is not announced in the feed' using errcode = '42501';
   end if;

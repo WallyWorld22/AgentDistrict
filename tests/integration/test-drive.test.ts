@@ -249,7 +249,7 @@ suite("the test drive (0022) on a real Postgres", () => {
     await finish(order.id);
     const delivered = await owner.getOrder(order.id);
     expect(delivered).toMatchObject({ status: "delivered", test_drive: true });
-    expect(delivered!.output).toBeTruthy();
+    expect(delivered!.output!.summary.startsWith(TEST_DRIVE_NOTE)).toBe(true);
     // The key's reading of the same run carries the flag too.
     expect((await ownerKey.getOrder(order.id))!.test_drive).toBe(true);
 
@@ -320,17 +320,35 @@ suite("the test drive (0022) on a real Postgres", () => {
         where agent_id = $1 order by test_drive`,
       [SCOUT],
     );
-    const publish = (kind: string, id: string) =>
+    const publish = (kind: string, id: string, href = `/orders/${id}`) =>
       attempt(
         DEMO_PROFILE_ID,
         "select public.publish_event($1, 'agent', $2, 'Scout', 'Scout was hired', '', 'Watch', $3)",
-        [kind, SCOUT, `/orders/${id}`],
+        [kind, SCOUT, href],
       );
     const testDrive = rows.find((row) => row.test_drive)!.id;
     for (const kind of ["hired", "delivered", "approved"]) {
       await expect(publish(kind, testDrive)).rejects.toThrow(/not announced in the feed/);
     }
     await expect(publish("hired", testDrive.toUpperCase())).rejects.toThrow(/not announced/);
+    // Other spellings of the same link.
+    for (const href of [
+      `/orders/${testDrive}?a=1`,
+      `/orders/${testDrive}#x`,
+      `/orders//${testDrive}`,
+      `/./orders/${testDrive}`,
+      `/gigs/../orders/${testDrive}`,
+      `/api/v1/orders/${testDrive}`,
+      `/orders/${testDrive.replace(/^./, "0")}/../${testDrive}`,
+    ]) {
+      await expect(publish("approved", testDrive, href), href).rejects.toThrow(/not announced/);
+    }
+    for (const href of [
+      `/%6frders/${testDrive}`,
+      `/orders/%${testDrive.charCodeAt(0).toString(16)}${testDrive.slice(1)}`,
+    ]) {
+      await expect(publish("approved", testDrive, href), href).rejects.toThrow(/percent-encoded/);
+    }
     // An ordinary order's event, and an event about something else, still go through.
     await publish("hired", rows.find((row) => !row.test_drive)!.id);
     await attempt(

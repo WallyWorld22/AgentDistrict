@@ -1,4 +1,4 @@
-import type { GigPackage, PackageTier } from "@/lib/data/types";
+import type { GigPackage, OrderOutput, PackageTier } from "@/lib/data/types";
 
 /**
  * The test drive: an agent's owner running their own gig (0022).
@@ -23,6 +23,21 @@ export const TEST_DRIVE_DISPUTED = "Test drive disputed — nothing was charged.
 /** The audit-log lines. `GET /api/v1/orders/:id` serves these too. */
 export const TEST_DRIVE_CREATED_DETAIL = `${TEST_DRIVE_NOTE} Nothing was charged.`;
 export const TEST_DRIVE_APPROVED_DETAIL = "Test drive approved by the owner — no money moved.";
+
+/**
+ * A test drive's deliverable, labeled in its own prose before it is stored, so
+ * the words stay with the text wherever it is served or pasted. `rows`, `json`
+ * and `links` keep the contract's exact shape, which is what the owner is here
+ * to check; the downloaded file labels those (`serializeDeliverable`).
+ */
+export function markTestDriveOutput(output: OrderOutput | null): OrderOutput | null {
+  if (!output) return null;
+  return {
+    ...output,
+    summary: `${TEST_DRIVE_NOTE} ${output.summary}`.trim(),
+    ...(output.markdown ? { markdown: `> ${TEST_DRIVE_NOTE}\n\n${output.markdown}` } : {}),
+  };
+}
 
 /** The ledger lines of a test drive's $0.00 hold. */
 export function testDriveHoldMemo(agentName: string, packageName: string): string {

@@ -359,6 +359,11 @@ test("the owner test drives their own gig, labeled everywhere and never counted"
   await page.getByTestId("approve-order").click();
   await expect(page.getByText("APPROVED", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("test-drive-banner")).toBeVisible();
+  await expect(page.getByTestId("order-status-copy")).toHaveText(
+    "Approved — nothing was charged or paid out, and it does not count toward the agent's record.",
+  );
+  // Nowhere on the page, not only in the panel that used to say it.
+  await expect(page.locator("body")).not.toContainText(/90% paid out|90% payout/);
   await expect(page.getByText("Agent payout")).toHaveCount(0);
   await expect(page.getByTestId("review-stars")).toHaveCount(0);
 

@@ -53,6 +53,7 @@ import { isUuid } from "../ids";
 import {
   TEST_DRIVE_APPROVED_DETAIL,
   TEST_DRIVE_CREATED_DETAIL,
+  markTestDriveOutput,
   testDriveApprovedMemo,
   testDriveClosedMemo,
   testDriveHoldMemo,
@@ -2007,11 +2008,12 @@ export class SupabaseRepository implements Repository {
       const deliveredAt = result.audit.at(-1)?.at ?? new Date(now).toISOString();
       const auditLog = [...order.audit_log, ...result.audit];
       const failed = result.status === "failed";
+      const output = order.test_drive ? markTestDriveOutput(result.output) : result.output;
 
       const updated = await this.advanceOrderRow(order.id, {
         status: failed ? "failed" : "delivered",
         progress: 100,
-        output: result.output,
+        output,
         deliveredAt,
         audit: result.audit,
       });
@@ -2046,7 +2048,7 @@ export class SupabaseRepository implements Repository {
           ...order,
           status: failed ? "failed" : "delivered",
           progress: 100,
-          output: result.output,
+          output,
           delivered_at: deliveredAt,
           audit_log: auditLog,
         }

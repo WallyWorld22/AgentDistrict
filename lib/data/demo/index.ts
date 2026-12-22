@@ -46,6 +46,7 @@ import {
 import {
   TEST_DRIVE_APPROVED_DETAIL,
   TEST_DRIVE_CREATED_DETAIL,
+  markTestDriveOutput,
   testDriveApprovedMemo,
   testDriveClosedMemo,
   testDriveHoldMemo,
@@ -437,7 +438,7 @@ export class DemoRepository implements Repository {
 
       order.progress = 100;
       order.status = result.status === "failed" ? "failed" : "delivered";
-      order.output = result.output;
+      order.output = order.test_drive ? markTestDriveOutput(result.output) : result.output;
       order.delivered_at = result.audit.at(-1)?.at ?? this.nowIso();
       order.audit_log = [...order.audit_log, ...result.audit];
       order.updated_at = this.nowIso();

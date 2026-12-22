@@ -448,7 +448,13 @@ const OrderSchema = z.object({
   eta_seconds: z.number().int(),
   started_at: isoDate.nullable(),
   delivered_at: isoDate.nullable(),
-  output: z.unknown().nullable().describe("The deliverable, once the run has produced one"),
+  output: z
+    .unknown()
+    .nullable()
+    .describe(
+      "The deliverable, once the run has produced one. On a test drive its `summary`, and its " +
+        "`markdown` when it has one, open with the test-drive label.",
+    ),
   cost_breakdown: z
     .object({
       agent_cents: z.number().int(),

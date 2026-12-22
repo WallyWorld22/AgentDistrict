@@ -128,6 +128,7 @@ export default async function Page({ params }: { params: Params }) {
               status={order.status}
               progress={order.progress}
               etaSeconds={order.eta_seconds}
+              testDrive={testDrive}
             />
             {order.delivered_at ? (
               <p className="m-0 mt-2 text-[11px] text-muted">

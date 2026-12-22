@@ -6,6 +6,7 @@ import { requireProfileOrLogin } from "@/lib/auth";
 import { formatCents } from "@/lib/utils";
 import {
   ORDER_FILTERS,
+  awaitingCopy,
   bucketOrders,
   matchesOrderFilter,
   type OrderFilterValue,
@@ -49,6 +50,7 @@ export default async function Page({
     repo.getWallet(profile.id),
   ]);
   const { awaiting, active, counts } = bucketOrders(orders);
+  const approvals = awaitingCopy(awaiting);
   const visible = orders.filter((order) => matchesOrderFilter(order, status));
 
   // The wallet is the source of truth for held funds; the ledger is a log.
@@ -76,7 +78,7 @@ export default async function Page({
         <StatTile
           value={awaiting.length}
           label="Needs your approval"
-          hint={awaiting.length > 0 ? "Money is still held" : "Nothing pending"}
+          hint={approvals.hint}
           tone="yellow"
           icon="⏳"
           href={awaiting.length > 0 ? "/orders?status=delivered" : undefined}
@@ -91,7 +93,7 @@ export default async function Page({
       {awaiting.length > 0 && (status === "all" || status === "delivered") ? (
         <Panel
           title="Needs your approval"
-          subtitle="Delivered runs are holding your credits until you approve or dispute them."
+          subtitle={approvals.subtitle}
           icon={<BellRing className="size-4" aria-hidden="true" />}
         >
           <ul className="m-0 grid list-none gap-2 p-0">

@@ -23,7 +23,7 @@ import { getRepo, resetRepoForTests } from "@/lib/data";
 import { createDemoRepository, type DemoRepository } from "@/lib/data/demo";
 import { ForbiddenError, RateLimitError } from "@/lib/data/errors";
 import { guildOutcomes } from "@/lib/data/ext/economy";
-import { deliverableFilename } from "@/lib/data/ext/gigs";
+import { awaitingCopy, deliverableFilename, serializeDeliverable } from "@/lib/data/ext/gigs";
 import { spendByAgent } from "@/lib/data/ext/jobs";
 import { TEST_DRIVE_APPROVED, TEST_DRIVE_NOTE } from "@/lib/data/ext/test-drive";
 import {
@@ -94,7 +94,7 @@ describe("the demo adapter", () => {
     now += order.eta_seconds * 1000 + 1000;
     const delivered = await repo.getOrder(order.id);
     expect(delivered).toMatchObject({ status: "delivered", test_drive: true });
-    expect(delivered!.output).toBeTruthy();
+    expect(delivered!.output!.summary.startsWith(TEST_DRIVE_NOTE)).toBe(true);
 
     expect((await repo.approveOrder(order.id, DEMO_PROFILE_ID)).status).toBe("approved");
     // The analytics window has not rolled: the run takes minutes.
@@ -193,6 +193,52 @@ describe("the demo adapter", () => {
     )!;
     expect(guild).toBeDefined();
     expect((await guildOutcomes(repo, guild, 50)).map((row) => row.id)).not.toContain(order.id);
+  });
+});
+
+describe("the words", () => {
+  it("labels the text of a markdown deliverable, and leaves a buyer's alone", async () => {
+    const pdf = { gigSlug: "pdf-summary-with-page-refs", tier: "basic" as const, brief: "A lease." };
+    const own = await repo.testDriveGig({ ...pdf, ownerId: DEMO_PROFILE_ID });
+    const bought = await repo.orderGig({ ...pdf, buyerId: BUYER, approved: true });
+    now += 24 * 60 * 60 * 1000;
+    const mine = (await repo.getOrder(own.id))!.output!;
+    const theirs = (await repo.getOrder(bought.id))!.output!;
+    expect(mine.markdown!.startsWith(`> ${TEST_DRIVE_NOTE}\n\n# `)).toBe(true);
+    expect(serializeDeliverable(mine, true).text).toContain(TEST_DRIVE_NOTE);
+    expect(JSON.stringify(theirs)).not.toMatch(/test drive/i);
+  });
+
+  it("labels the contents of every other downloaded format, still parseable", () => {
+    const rows = { format: "csv" as const, summary: "", columns: ["name"], rows: [{ name: "A, B" }] };
+    expect(serializeDeliverable(rows, true).text.split("\n")).toEqual([
+      "name,district_test_drive",
+      `"A, B",${TEST_DRIVE_NOTE}`,
+    ]);
+    expect(serializeDeliverable(rows).text).toBe('name\n"A, B"');
+
+    const json = (value: unknown) =>
+      JSON.parse(
+        serializeDeliverable({ format: "json", summary: "", json: value as never }, true).text,
+      ) as unknown;
+    expect(json({ score: 1 })).toEqual({ district_test_drive: TEST_DRIVE_NOTE, score: 1 });
+    expect(json([1, 2])).toEqual({ district_test_drive: TEST_DRIVE_NOTE, output: [1, 2] });
+
+    const links = [{ label: "Report", href: "https://files.example/1" }];
+    expect(serializeDeliverable({ format: "links", summary: "", links }, true).text).toMatch(
+      new RegExp(`^> ${TEST_DRIVE_NOTE}\n\n- Report`),
+    );
+  });
+
+  it("says money is held only for the delivered runs that hold some", () => {
+    const paid = { amount_cents: 79 };
+    const drive = { amount_cents: 0 };
+    expect(awaitingCopy([])).toMatchObject({ hint: "Nothing pending" });
+    expect(awaitingCopy([paid])).toMatchObject({ hint: "Money is held until you approve" });
+    expect(awaitingCopy([drive]).hint).toBe("Nothing is held for these");
+    expect(awaitingCopy([drive]).subtitle).toMatch(/No credits are held/);
+    expect(awaitingCopy([paid, drive]).hint).toBe("Money is held for 1 of 2");
+    expect(awaitingCopy([paid, drive]).subtitle).toMatch(/Test drives and free gigs hold nothing/);
   });
 });
 
