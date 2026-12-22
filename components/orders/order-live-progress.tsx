@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import type { OrderStatus } from "@/lib/data/types";
 import { formatDuration } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
-import { ORDER_PROGRESS_TONE, ORDER_STATUS_COPY } from "./order-status";
+import { ORDER_PROGRESS_TONE, orderStatusCopy } from "./order-status";
 import { refreshOrderAction } from "@/app/(app)/orders/actions";
 
 const POLL_MS = 3000;
@@ -16,6 +16,8 @@ export type OrderLiveProgressProps = {
   status: OrderStatus;
   progress: number;
   etaSeconds: number;
+  /** Required, so no caller can show a test drive a buyer's money copy. */
+  testDrive: boolean;
 };
 
 /**
@@ -35,6 +37,7 @@ export function OrderLiveProgress({
   status,
   progress,
   etaSeconds,
+  testDrive,
 }: OrderLiveProgressProps) {
   const router = useRouter();
   const [pulse, setPulse] = React.useState({ status, progress });
@@ -95,7 +98,7 @@ export function OrderLiveProgress({
         aria-live="polite"
         data-testid="order-status-copy"
       >
-        {ORDER_STATUS_COPY[pulse.status]}
+        {orderStatusCopy(pulse.status, testDrive)}
       </p>
       <p className="m-0 mt-1 text-[11px] leading-relaxed text-muted">
         Progress is computed deterministically from the run&rsquo;s start time and its

@@ -10,6 +10,7 @@
 
 import type { Repository } from "@/lib/data/repository";
 import { AGENT_CATEGORIES } from "@/lib/data/types";
+import { TEST_DRIVE_NOTE } from "./test-drive";
 import { honestDeliverableMarkdown, isSimulatedAssetHref } from "@/lib/runtime/simulated-assets";
 import type {
   AgentCategory,
@@ -254,7 +255,7 @@ export function matchesOrderFilter(order: Order, filter: OrderFilterValue): bool
 }
 
 export type OrderBuckets = {
-  /** Delivered — the buyer's credits are still held pending approval. */
+  /** Delivered and waiting on the buyer; `awaitingCopy` says what is held. */
   awaiting: OrderDetail[];
   /** Queued or running. */
   active: OrderDetail[];
@@ -287,6 +288,31 @@ export function bucketOrders(orders: OrderDetail[]): OrderBuckets {
     ),
     counts,
   };
+}
+
+/**
+ * What a list of delivered runs may say about money. Only a run with a price
+ * holds any: a test drive and a free gig wait for the same click at $0.
+ */
+export function awaitingCopy(awaiting: Pick<Order, "amount_cents">[]): {
+  hint: string;
+  subtitle: string;
+} {
+  const holding = awaiting.filter((order) => order.amount_cents > 0).length;
+  if (awaiting.length > 0 && holding === 0) {
+    return {
+      hint: "Nothing is held for these",
+      subtitle: "Read each delivery, then approve or dispute it. No credits are held for these.",
+    };
+  }
+  const subtitle = "Delivered runs are holding your credits until you approve or dispute them.";
+  if (holding < awaiting.length) {
+    return {
+      hint: `Money is held for ${holding} of ${awaiting.length}`,
+      subtitle: `${subtitle} Test drives and free gigs hold nothing.`,
+    };
+  }
+  return { hint: holding > 0 ? "Money is held until you approve" : "Nothing pending", subtitle };
 }
 
 /** Ordered stops of the run timeline; the last one depends on the outcome. */
@@ -343,46 +369,75 @@ function csvCell(value: unknown): string {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** Serialise a run's deliverable to the text its `format` implies. */
-export function serializeDeliverable(output: OrderOutput): {
+/** The column, or JSON key, that marks a downloaded test drive. */
+export const TEST_DRIVE_FIELD = "district_test_drive";
+
+/**
+ * Serialise a run's deliverable to the text its `format` implies.
+ *
+ * A test drive's file says so in its own contents, in a form its format still
+ * parses: a file gets renamed and its text gets pasted.
+ */
+export function serializeDeliverable(
+  output: OrderOutput,
+  testDrive = false,
+): {
   text: string;
   mime: string;
   extension: string;
 } {
   if (output.rows && output.rows.length > 0) {
     const columns = output.columns ?? Object.keys(output.rows[0]);
+    const mark = testDrive ? [TEST_DRIVE_NOTE] : [];
     const lines = [
-      columns.map(csvCell).join(","),
-      ...output.rows.map((row) => columns.map((column) => csvCell(row[column])).join(",")),
+      [...columns, ...(testDrive ? [TEST_DRIVE_FIELD] : [])].map(csvCell).join(","),
+      ...output.rows.map((row) =>
+        [...columns.map((column) => row[column]), ...mark].map(csvCell).join(","),
+      ),
     ];
     return { text: lines.join("\n"), mime: "text/csv", extension: "csv" };
   }
   if (output.markdown) {
+    // `markTestDriveOutput` already labeled a test drive's markdown.
     return { text: honestDeliverableMarkdown(output.markdown), mime: "text/markdown", extension: "md" };
   }
   if (output.links && output.links.length > 0 && !output.json && !output.files) {
+    const links = output.links
+      .map((link) =>
+        isSimulatedAssetHref(link.href)
+          ? `- ${link.label} (simulated asset, not a working link)`
+          : `- [${link.label}](${link.href})`,
+      )
+      .join("\n");
     return {
-      text: output.links
-        .map((link) =>
-          isSimulatedAssetHref(link.href)
-            ? `- ${link.label} (simulated asset, not a working link)`
-            : `- [${link.label}](${link.href})`,
-        )
-        .join("\n"),
+      text: testDrive ? `> ${TEST_DRIVE_NOTE}\n\n${links}` : links,
       mime: "text/markdown",
       extension: "md",
     };
   }
+  const json = output.json ?? output;
+  const labeled =
+    typeof json === "object" && !Array.isArray(json)
+      ? { [TEST_DRIVE_FIELD]: TEST_DRIVE_NOTE, ...json }
+      : { [TEST_DRIVE_FIELD]: TEST_DRIVE_NOTE, output: json };
   return {
-    text: JSON.stringify(output.json ?? output, null, 2),
+    text: JSON.stringify(testDrive ? labeled : json, null, 2),
     mime: "application/json",
     extension: "json",
   };
 }
 
-/** `agentdistrict-run-<short id>.csv` — stable, no timestamps. */
-export function deliverableFilename(orderId: string, extension: string): string {
-  return `agentdistrict-run-${orderId.slice(0, 8)}.${extension}`;
+/**
+ * `agentdistrict-run-<short id>.csv` — stable, no timestamps. A test drive's
+ * file says so in its name as well as in its contents.
+ */
+export function deliverableFilename(
+  orderId: string,
+  extension: string,
+  testDrive = false,
+): string {
+  const kind = testDrive ? "test-drive" : "run";
+  return `agentdistrict-${kind}-${orderId.slice(0, 8)}.${extension}`;
 }
 
 /* ------------------------------------------------------------- hire again */

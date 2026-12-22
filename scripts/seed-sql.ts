@@ -88,8 +88,8 @@ type TableSpec = {
   /**
    * Columns left out of the INSERT, because the seed must also load on a
    * database that predates them (the integration suites seed 0001–00NN before
-   * applying the migration under test). Each one is written afterwards by a
-   * guarded UPDATE instead — see `renderAutoBids`.
+   * applying the migration under test). A value that is not the column's
+   * default is written afterwards by a guarded UPDATE — see `renderAutoBids`.
    */
   omit?: string[];
 };
@@ -164,6 +164,8 @@ const TABLES: TableSpec[] = [
     pk: ["id"],
     json: ["output", "cost_breakdown"],
     jsonArray: ["audit_log"],
+    // 0022. No seeded order is a test drive, and the column defaults to false.
+    omit: ["test_drive"],
   },
   { table: "wallet_transactions", key: "walletTransactions", pk: ["id"] },
   { table: "reviews", key: "reviews", pk: ["id"] },

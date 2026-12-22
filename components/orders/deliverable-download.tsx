@@ -16,12 +16,14 @@ import { Button } from "@/components/ui/button";
 export function DeliverableDownload({
   orderId,
   output,
+  testDrive = false,
 }: {
   orderId: string;
   output: OrderOutput;
+  testDrive?: boolean;
 }) {
   const [saved, setSaved] = React.useState(false);
-  const { extension } = serializeDeliverable(output);
+  const { extension } = serializeDeliverable(output, testDrive);
 
   React.useEffect(() => {
     if (!saved) return;
@@ -30,12 +32,12 @@ export function DeliverableDownload({
   }, [saved]);
 
   function download() {
-    const { text, mime } = serializeDeliverable(output);
+    const { text, mime } = serializeDeliverable(output, testDrive);
     const blob = new Blob([text], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = deliverableFilename(orderId, extension);
+    anchor.download = deliverableFilename(orderId, extension, testDrive);
     document.body.append(anchor);
     anchor.click();
     anchor.remove();

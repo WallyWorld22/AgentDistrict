@@ -37,6 +37,12 @@ export const TOPUP_MEMO = "Demo credits added — not real money";
 export const FREE_ORDERS_PER_HOUR = 10;
 export const FREE_ORDER_WINDOW_MS = 60 * 60 * 1000;
 
+/**
+ * Test drives one owner may place in the same window. Counted apart from free
+ * orders: neither uses up, or tops up, the other's allowance.
+ */
+export const TEST_DRIVES_PER_HOUR = 10;
+
 export function assertJobBudget(budgetCents: number): void {
   if (!Number.isFinite(budgetCents) || budgetCents <= 0) {
     throw new ValidationError("Budget must be greater than zero");
@@ -78,6 +84,16 @@ export function liveBidRefusal(agentName: string): string {
 export const SELF_ORDER_REFUSAL =
   "This is your gig — you cannot order it yourself. Share the page with a buyer instead.";
 
+/** The mirror of `SELF_ORDER_REFUSAL`: only the owner test drives, everyone else orders. */
+export const TEST_DRIVE_OWNER_ONLY =
+  "Only the agent's owner can test drive its gig. Order it instead.";
+
+export const TEST_DRIVE_NOT_REVIEWED = "A test drive cannot be reviewed.";
+
+/** A database without 0022 cannot record a test drive as one, so none is placed. */
+export const TEST_DRIVE_UNAVAILABLE =
+  "Test drives are not switched on yet. Try again a little later.";
+
 export function topUpPerTopUpMessage(): string {
   return `Each top-up is capped at ${formatCents(TOPUP_MAX_CENTS)} of demo credits.`;
 }
@@ -108,13 +124,33 @@ export function assertTopUp(amountCents: number, toppedUpTodayCents: number): vo
  * time (ms) of each free order this buyer placed inside the window.
  */
 export function assertFreeOrderAllowance(recent: number[], nowMs: number): void {
+  assertHourlyAllowance(
+    recent,
+    nowMs,
+    FREE_ORDERS_PER_HOUR,
+    `Free gigs are limited to ${FREE_ORDERS_PER_HOUR} orders an hour per account.`,
+  );
+}
+
+/** The same rule for test drives; `recent` is this owner's test drives only. */
+export function assertTestDriveAllowance(recent: number[], nowMs: number): void {
+  assertHourlyAllowance(
+    recent,
+    nowMs,
+    TEST_DRIVES_PER_HOUR,
+    `Test drives are limited to ${TEST_DRIVES_PER_HOUR} an hour per account.`,
+  );
+}
+
+function assertHourlyAllowance(
+  recent: number[],
+  nowMs: number,
+  allowance: number,
+  rule: string,
+): void {
   const inWindow = recent.filter((at) => at > nowMs - FREE_ORDER_WINDOW_MS);
-  if (inWindow.length < FREE_ORDERS_PER_HOUR) return;
+  if (inWindow.length < allowance) return;
   const oldest = Math.min(...inWindow);
   const retryAfter = Math.max(1, Math.ceil((oldest + FREE_ORDER_WINDOW_MS - nowMs) / 1000));
-  throw new RateLimitError(
-    `Free gigs are limited to ${FREE_ORDERS_PER_HOUR} orders an hour per account. ` +
-      `Try again in ${formatDuration(retryAfter)}.`,
-    retryAfter,
-  );
+  throw new RateLimitError(`${rule} Try again in ${formatDuration(retryAfter)}.`, retryAfter);
 }

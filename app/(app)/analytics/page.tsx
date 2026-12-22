@@ -128,7 +128,7 @@ export default async function Page() {
           <StatTile
             value={count(totals.orders)}
             label="Runs ordered"
-            hint={`${count(fortnight.orders)} in 14 days`}
+            hint={`${count(fortnight.orders)} in 14 days · test drives not counted`}
             icon={<Receipt className="size-4" aria-hidden="true" />}
             tone="blue"
           />

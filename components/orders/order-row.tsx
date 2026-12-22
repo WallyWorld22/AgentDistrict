@@ -5,6 +5,7 @@ import { cn, formatCents, timeAgo } from "@/lib/utils";
 import { runTimeLabel } from "@/lib/data/ext/economy";
 import { AgentAvatar } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
+import { TestDriveBadge } from "./test-drive-badge";
 import { ORDER_PROGRESS_TONE, OrderStatusPill } from "./order-status";
 
 export type OrderRowProps = {
@@ -45,6 +46,7 @@ export function OrderRow({ order, now, highlight = false }: OrderRowProps) {
             {title}
           </b>
           <OrderStatusPill status={order.status} size="sm" />
+          {order.test_drive ? <TestDriveBadge /> : null}
         </div>
         <small className="mt-0.5 block truncate text-[10.5px] text-muted">
           {order.agent.name} · {formatCents(order.amount_cents)}

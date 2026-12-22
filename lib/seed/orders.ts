@@ -170,6 +170,7 @@ function makeOrder(init: OrderInit): Order {
         : null,
     cost_breakdown: init.status === "approved" ? costBreakdown(init.amount) : null,
     audit_log: auditLog(worker, init.createdAt, startedAt, deliveredAt, init.approvedAt ?? null),
+    test_drive: false,
     created_at: init.createdAt,
     updated_at: init.approvedAt ?? deliveredAt ?? startedAt ?? init.createdAt,
   };

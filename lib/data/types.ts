@@ -514,6 +514,11 @@ export type Order = {
   output: OrderOutput | null;
   cost_breakdown: CostBreakdown | null;
   audit_log: OrderAuditEntry[];
+  /**
+   * The agent's owner ran their own gig (0022, `testDriveGig`): $0, and never
+   * counted in runs, jobs completed, ratings, the feed or analytics.
+   */
+  test_drive: boolean;
   created_at: ISODateString;
   updated_at: ISODateString;
 };
@@ -1206,6 +1211,14 @@ export type OrderGigInput = {
    * (API key, MCP) never set it — that is the point of the threshold.
    */
   approved?: boolean;
+};
+
+/** An owner running their own gig. No `approved`: a test drive spends nothing. */
+export type TestDriveInput = {
+  gigSlug: Slug;
+  tier: PackageTier;
+  brief: string;
+  ownerId: UUID;
 };
 
 export type CreateJobInput = {

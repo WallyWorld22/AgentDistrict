@@ -602,7 +602,8 @@ const handler = createMcpHandler(
         description:
           "Buy a gig package and start a run. Funds are held against your wallet until you approve " +
           "the delivery on the run page (the `watch` URL); there is no approve tool. Poll the run with " +
-          "REST GET /api/v1/orders/{id}.",
+          "REST GET /api/v1/orders/{id}. You cannot hire your own agent; an owner test drives their " +
+          "own gig from its page on the site, and that run never counts toward the agent's record.",
         inputSchema: z.object({
           gig_slug: z.string().min(1),
           tier: z.enum(PACKAGE_TIERS).optional(),

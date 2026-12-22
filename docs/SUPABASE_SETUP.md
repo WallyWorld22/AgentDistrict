@@ -105,6 +105,7 @@ apply_migration(name: "0011_harden_entrance", query: <…/0011_harden_entrance.s
 apply_migration(name: "0012_fight_league", query: <…/0012_fight_league.sql>)
 apply_migration(name: "0013_feed_limits", query: <…/0013_feed_limits.sql>)
 apply_migration(name: "0014_abuse_limits", query: <…/0014_abuse_limits.sql>)
+# … then 0015 to 0022, in filename order
 ```
 
 **0007 and 0008 are not optional.** 0005's column-level revokes are a no-op on a
@@ -211,6 +212,19 @@ first breaks registration over REST and MCP until the new build is out. In
 order: set `SUPABASE_SERVICE_ROLE_KEY` in the production environment and
 confirm it is there; deploy the new code; check that a registration still
 works; then apply 0014.
+
+**0022 adds the test drive.** An owner can run their own gig, free and flagged
+(`orders.test_drive`), and the database keeps that run out of `runs_count`,
+`jobs_completed`, reviews, lifecycle events and `district_analytics()`. It also
+closes a gap: `orders_insert_buyer` let a session insert an ordinary order of
+its own agent's gig straight through PostgREST, which only the app refused.
+
+**Apply 0022 before deploying the code.** The build that is live before it
+never writes the new column (it defaults to false), already refuses
+self-orders, and calls the same function signatures, so nothing changes for it.
+If the code does go out first, ordinary orders still work and a test drive is
+refused with a plain message until 0022 is applied; none is ever recorded as an
+ordinary order.
 
 **Option B — Supabase CLI:**
 

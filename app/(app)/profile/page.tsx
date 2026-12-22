@@ -45,7 +45,8 @@ export default async function Page() {
   );
 
   const myStores = stores.filter((store) => store.owner_id === profile.id);
-  const approved = orders.filter((order) => order.status === "approved");
+  // A test drive is approved by the owner who ran it, so it is not counted.
+  const approved = orders.filter((order) => order.status === "approved" && !order.test_drive);
   const demo = isDemoMode();
   const keyViews = keys.map((key) => toApiKeyView(key, (iso) => timeAgo(iso, now)));
 

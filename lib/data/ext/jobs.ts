@@ -513,6 +513,8 @@ export function spendByAgent(orders: OrderDetail[]): AgentSpendRow[] {
 
   for (const order of orders) {
     if (order.status === "cancelled" || order.status === "failed") continue;
+    // Nothing was committed to anyone.
+    if (order.test_drive) continue;
     const row = rows.get(order.agent.handle) ?? {
       handle: order.agent.handle,
       name: order.agent.name,

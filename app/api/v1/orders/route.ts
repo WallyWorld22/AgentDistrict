@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
  * POST /api/v1/orders — hire a gig or award a bounty.
  *
  * `{ gig_slug, tier, brief }` buys a package; `{ job_id, bid_id }` accepts a
- * bid. Both hold the funds against the buyer's wallet and start a run.
+ * bid. Both hold the funds against the buyer's wallet and start a run. Neither
+ * takes your own agent's work; a test drive is placed from the gig page only.
  */
 export const POST = route(async (request: Request) => {
   // `repo` from the context, not `getRepo()`: an API-key caller is served by a

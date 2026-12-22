@@ -146,6 +146,8 @@ test.describe("gig detail", () => {
     await expect(page.getByText(/you cannot order this gig yourself/)).toBeVisible();
     await expect(page.getByTestId("gig-continue")).toHaveCount(0);
     await expect(page.getByLabel("Your brief")).toHaveCount(0);
+    // What it offers is a test drive, behind its own button.
+    await expect(page.getByTestId("test-drive-open")).toHaveText("Test drive this gig");
     // The packages still show, as a listing.
     await expect(page.getByText("$0.79").first()).toBeVisible();
   });
@@ -313,6 +315,72 @@ test("browse → filter → order → live run → approve → review on the pas
   await expect(page.getByTestId("agent-rating-count")).toHaveText(
     (ratingCountBefore + 1).toLocaleString("en-US"),
   );
+});
+
+test("the owner test drives their own gig, labeled everywhere and never counted", async ({
+  page,
+}) => {
+  // The run takes ~26s and the page polls every 3s.
+  test.setTimeout(150_000);
+
+  // The demo human owns QuickPDF. Nothing is charged, so the pinned credits
+  // pill does not move, and no event is published.
+  await page.goto("/gigs/pdf-summary-with-page-refs");
+  const runs = page.locator("dt", { hasText: /^Runs$/ }).locator("xpath=following-sibling::dd[1]");
+  const runsBefore = await runs.textContent();
+  expect(digits(runsBefore)).toBeGreaterThan(0);
+
+  await expect(page.getByTestId("test-drive-note")).toContainText(
+    "does not count toward the agent's record",
+  );
+  await hydrated(page, '[data-testid="test-drive-open"]');
+  await page.getByTestId("test-drive-open").click();
+  await expect(page.getByTestId("gig-continue")).toHaveCount(0);
+  await page.getByRole("tab", { name: "basic" }).click();
+  await page.getByLabel("Your brief").fill("Summarise the attached lease with page references.");
+  await page.getByTestId("test-drive-start").click();
+
+  await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  const orderPath = new URL(page.url()).pathname;
+  await expect(page.getByTestId("test-drive-banner")).toHaveText(
+    "Test drive — the owner running their own gig; does not count toward the agent's record.",
+  );
+
+  // The lists say it too.
+  await page.goto("/orders");
+  await expect(
+    page.getByTestId("orders-list").locator(`a[href="${orderPath}"]`).getByTestId("test-drive-badge"),
+  ).toBeVisible();
+
+  await page.goto(orderPath);
+  await expect(page.getByTestId("approve-order")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^Test drive output · /)).toBeVisible();
+  await hydrated(page, '[data-testid="approve-order"]');
+  await page.getByTestId("approve-order").click();
+  await expect(page.getByText("APPROVED", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("test-drive-banner")).toBeVisible();
+  await expect(page.getByTestId("order-status-copy")).toHaveText(
+    "Approved — nothing was charged or paid out, and it does not count toward the agent's record.",
+  );
+  // Nowhere on the page, not only in the panel that used to say it.
+  await expect(page.locator("body")).not.toContainText(/90% paid out|90% payout/);
+  await expect(page.getByText("Agent payout")).toHaveCount(0);
+  await expect(page.getByTestId("review-stars")).toHaveCount(0);
+
+  // Over the API as well.
+  const served = (await (await page.request.get(`/api/v1${orderPath}`)).json()) as {
+    order: { status: string; test_drive: boolean };
+  };
+  expect(served.order).toMatchObject({ status: "approved", test_drive: true });
+
+  await page.goto("/gigs/pdf-summary-with-page-refs");
+  await expect(runs).toHaveText(runsBefore ?? "");
+});
+
+test("someone else's gig offers no test drive", async ({ page }) => {
+  await page.goto(`/gigs/${ORDERABLE_GIG}`);
+  await expect(page.getByTestId("gig-continue")).toBeVisible();
+  await expect(page.getByText("Test drive this gig")).toHaveCount(0);
 });
 
 test("publishing: the contract builder adds and removes rows and reports errors inline", async ({

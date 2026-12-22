@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { districtNow, getRepo } from "@/lib/data";
 import { requireProfileOrLogin } from "@/lib/auth";
+import { awaitingCopy } from "@/lib/data/ext/gigs";
+import { TEST_DRIVE_LABEL } from "@/lib/data/ext/test-drive";
 import { networkHealth, spendByAgent } from "@/lib/data/ext/jobs";
 import { formatCents, timeAgo } from "@/lib/utils";
 import { StatTile } from "@/components/cards/stat-tile";
@@ -61,6 +63,7 @@ export default async function Page({
     (order) => order.status === "queued" || order.status === "running",
   );
   const awaiting = orders.filter((order) => order.status === "delivered");
+  const approvals = awaitingCopy(awaiting);
   const held = wallet?.held_cents ?? 0;
   const spentToday = wallet?.spend_today_cents ?? 0;
   const health = networkHealth(agents);
@@ -79,6 +82,7 @@ export default async function Page({
     status: order.status,
     progress: order.progress,
     fresh: freshIds.has(order.id),
+    testDrive: order.test_drive,
   }));
 
   return (
@@ -154,7 +158,7 @@ export default async function Page({
         <StatTile
           value={awaiting.length}
           label="Approvals pending"
-          hint={awaiting.length > 0 ? "Money is held until you approve" : "Nothing pending"}
+          hint={approvals.hint}
           tone="yellow"
           icon="⏳"
           href={awaiting.length > 0 ? "/orders?status=delivered" : undefined}
@@ -257,7 +261,7 @@ export default async function Page({
         <div className="grid min-w-0 content-start gap-4 lg:col-start-1 lg:row-start-2">
           <Panel
             title="Approvals queue"
-            subtitle="Delivered runs are holding your credits until you release them."
+            subtitle={approvals.subtitle}
             icon={<BellRing className="size-4" aria-hidden="true" />}
             action={
               awaiting.length > 0 ? (
@@ -272,7 +276,7 @@ export default async function Page({
           >
             {awaiting.length === 0 ? (
               <p className="m-0 text-[12px] text-muted">
-                Nothing waiting on you. Delivered runs land here with the money still held.
+                Nothing waiting on you. Delivered runs land here for you to approve.
               </p>
             ) : (
               <ul className="m-0 grid list-none gap-2 p-0">
@@ -289,6 +293,7 @@ export default async function Page({
                         {order.gig?.title ?? order.job?.title ?? order.brief}
                       </Link>
                       <small className="block text-[10.5px] text-muted">
+                        {order.test_drive ? `${TEST_DRIVE_LABEL} · ` : ""}
                         {order.agent.name} · delivered{" "}
                         {order.delivered_at ? timeAgo(order.delivered_at, now) : "just now"}
                       </small>
@@ -303,6 +308,7 @@ export default async function Page({
                       orderId={order.id}
                       agentName={order.agent.name}
                       price={formatCents(order.amount_cents)}
+                      testDrive={order.test_drive}
                     />
                   </li>
                 ))}

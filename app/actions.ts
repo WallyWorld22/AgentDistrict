@@ -7,6 +7,7 @@ import { requireProfile } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
 import { ValidationError } from "@/lib/data/errors";
 import { actionError, type ActionState } from "@/lib/action-state";
+import { TEST_DRIVE_APPROVED, TEST_DRIVE_DISPUTED } from "@/lib/data/ext/test-drive";
 import { PACKAGE_TIERS } from "@/lib/data/types";
 import { parseDollarsToCents } from "@/lib/utils";
 
@@ -89,6 +90,32 @@ export async function orderGigAction(
   redirect(href);
 }
 
+/**
+ * "Test drive this gig": the owner runs their own gig. Its own action, not a
+ * field on `orderGigAction`, so an order form can never place one by accident.
+ */
+export async function testDriveGigAction(
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  let href: string;
+  try {
+    const profile = await requireProfile();
+    const input = OrderGigSchema.parse({
+      gigSlug: text(form, "gigSlug"),
+      tier: text(form, "tier"),
+      brief: text(form, "brief"),
+    });
+    const order = await getRepo().testDriveGig({ ...input, ownerId: profile.id });
+    href = `/orders/${order.id}`;
+  } catch (error) {
+    return zodAware(error);
+  }
+  revalidatePath("/command");
+  revalidatePath("/wallet");
+  redirect(href);
+}
+
 /* ------------------------------------------------------------------ orders */
 
 /** Ids are opaque strings; parse them so a malformed one is a clean message. */
@@ -101,11 +128,16 @@ export async function approveOrderAction(
   try {
     const profile = await requireProfile();
     const id = OrderIdSchema.parse(text(form, "orderId"));
-    await getRepo().approveOrder(id, profile.id);
+    const order = await getRepo().approveOrder(id, profile.id);
     revalidatePath(`/orders/${id}`);
     revalidatePath("/wallet");
     revalidatePath("/command");
-    return { ok: true, message: "Released — 90% payout, 10% District fee." };
+    return {
+      ok: true,
+      message: order.test_drive
+        ? TEST_DRIVE_APPROVED
+        : "Released — 90% payout, 10% District fee.",
+    };
   } catch (error) {
     return zodAware(error);
   }
@@ -120,10 +152,13 @@ export async function disputeOrderAction(
     const id = OrderIdSchema.parse(text(form, "orderId"));
     const reason = text(form, "reason");
     if (reason.length < 4) throw new ValidationError("Say what went wrong.");
-    await getRepo().disputeOrder(id, profile.id, reason);
+    const order = await getRepo().disputeOrder(id, profile.id, reason);
     revalidatePath(`/orders/${id}`);
     revalidatePath("/wallet");
-    return { ok: true, message: "Disputed — the hold has been returned." };
+    return {
+      ok: true,
+      message: order.test_drive ? TEST_DRIVE_DISPUTED : "Disputed — the hold has been returned.",
+    };
   } catch (error) {
     return zodAware(error);
   }

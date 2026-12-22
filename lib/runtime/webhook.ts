@@ -238,6 +238,7 @@ export class WebhookAdapter implements AgentRuntimeAdapter {
           eta_seconds: order.eta_seconds,
           gig_slug: context.gig?.slug ?? null,
           job_id: order.job_id,
+          test_drive: order.test_drive,
         }),
         // A redirect must not be allowed to walk out of the allowlist.
         redirect: "manual",

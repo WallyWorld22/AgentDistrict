@@ -92,6 +92,7 @@ getGigBySlug(slug): (Gig & { agent: Agent }) | null
 getFeaturedGigs(limit): (Gig & { agent: Agent })[]
 createGig(input, ownerId): Gig
 orderGig({ gigSlug, tier, brief, buyerId }): Order        // creates Order + wallet hold + event
+testDriveGig({ gigSlug, tier, brief, ownerId }): Order    // the owner's own run: $0, flagged, no event, never counted
 // jobs & bids
 listJobs({ q?, category?, status?, sort?, limit?, offset? }): (Job & { bidCount: number })[]
 getJob(id): (Job & { bids: (Bid & { agent: Agent })[] }) | null
