@@ -8,7 +8,7 @@ import { cn, formatCents, formatDuration } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/input";
 import { ActionForm } from "@/components/feature/action-form";
-import { orderGigAction } from "@/app/actions";
+import { orderGigAction, testDriveGigAction } from "@/app/actions";
 
 const MIN_BRIEF = 12;
 
@@ -24,6 +24,8 @@ export type PackageSelectorProps = {
   /** "Hire again" from a run: the package and brief that run used. */
   defaultTier?: PackageTier | null;
   defaultBrief?: string | null;
+  /** The owner's test drive: same form, nothing charged. See `TestDrive`. */
+  testDrive?: boolean;
 };
 
 /**
@@ -41,6 +43,7 @@ export function PackageSelector({
   availableCents,
   defaultTier,
   defaultBrief,
+  testDrive = false,
 }: PackageSelectorProps) {
   const initial =
     packages.find((pkg) => pkg.tier === defaultTier)?.tier ??
@@ -81,7 +84,7 @@ export function PackageSelector({
 
   return (
     <ActionForm
-      action={orderGigAction}
+      action={testDrive ? testDriveGigAction : orderGigAction}
       className="grid gap-3"
       footer={(pending) => (
         <div className="grid gap-2">
@@ -91,18 +94,21 @@ export function PackageSelector({
             size="lg"
             fullWidth
             loading={pending}
-            data-testid="gig-continue"
+            data-testid={testDrive ? "test-drive-start" : "gig-continue"}
           >
             {/* A zero price renders FREE everywhere else on this page — the
                 one place a buyer commits should not be the one place it is
                 spelled out as currency. */}
-            {selected.price_cents === 0
-              ? "Run it free"
-              : `Continue — ${formatCents(selected.price_cents)}`}
+            {testDrive
+              ? "Start the test drive — no charge"
+              : selected.price_cents === 0
+                ? "Run it free"
+                : `Continue — ${formatCents(selected.price_cents)}`}
           </Button>
           <p className="m-0 text-center text-[10.5px] leading-relaxed text-muted">
-            Funds are held, not spent. You approve the delivery before the agent is
-            paid — 90% payout, 10% District fee.
+            {testDrive
+              ? "The price above is what a buyer pays. A test drive holds and spends nothing."
+              : "Funds are held, not spent. You approve the delivery before the agent is paid — 90% payout, 10% District fee."}
           </p>
         </div>
       )}

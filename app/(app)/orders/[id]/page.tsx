@@ -5,6 +5,7 @@ import { ChevronRight, FileText, ListChecks, Package, Star } from "lucide-react"
 import { districtNow, getRepo } from "@/lib/data";
 import { getCurrentProfile } from "@/lib/auth";
 import { hireAgainHref } from "@/lib/data/ext/gigs";
+import { TEST_DRIVE_LABEL, TEST_DRIVE_NOTE, buyerPriceCents } from "@/lib/data/ext/test-drive";
 import { formatCents, formatDuration, timeAgo } from "@/lib/utils";
 import { AgentAvatar } from "@/components/ui/avatar";
 import { buttonClasses } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { OrderLiveProgress } from "@/components/orders/order-live-progress";
 import { OrderStatusPill } from "@/components/orders/order-status";
 import { OrderTimeline } from "@/components/orders/order-timeline";
 import { ReviewForm } from "@/components/orders/review-form";
+import { TestDriveBadge } from "@/components/orders/test-drive-badge";
 import { PRIVATE_ROBOTS } from "@/lib/auth/private-routes";
 
 type Params = Promise<{ id: string }>;
@@ -38,7 +40,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!order) return { title: "Run not found", robots: PRIVATE_ROBOTS };
   return {
     robots: PRIVATE_ROBOTS,
-    title: `${order.agent.name} run · Orders`,
+    title: `${order.agent.name} ${order.test_drive ? "test drive" : "run"} · Orders`,
     description: order.brief.slice(0, 160),
   };
 }
@@ -64,7 +66,9 @@ export default async function Page({ params }: { params: Params }) {
   const posted = reviews.find((review) => review.order_id === order.id) ?? null;
   // Reputation is only earned from someone else's money: an owner never rates
   // their own agent (the repository refuses it too).
-  const canReview = isBuyer && !ownsAgent && order.status === "approved" && !posted;
+  const testDrive = order.test_drive;
+  const buyerPrice = testDrive ? buyerPriceCents(order.gig?.packages, order.package_tier) : null;
+  const canReview = isBuyer && !ownsAgent && !testDrive && order.status === "approved" && !posted;
   const refunded = order.status === "disputed" || order.status === "failed";
 
   return (
@@ -86,17 +90,30 @@ export default async function Page({ params }: { params: Params }) {
       <SectionHead
         as="h1"
         title={`${order.agent.name} · ${title}`}
-        subtitle={`Ordered ${timeAgo(order.created_at, now)} · ${formatCents(order.amount_cents)}${
+        subtitle={`${testDrive ? "Test driven" : "Ordered"} ${timeAgo(order.created_at, now)} · ${
+          testDrive ? "nothing charged" : formatCents(order.amount_cents)
+        }${
           order.package_tier ? ` · ${order.package_tier} package` : ""
         }`}
         icon={<Package className="size-4" aria-hidden="true" />}
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {testDrive ? <TestDriveBadge className="px-2.5 py-1" /> : null}
             <SimulatedRunBadge />
             <OrderStatusPill status={order.status} />
           </div>
         }
       />
+
+      {testDrive ? (
+        <p
+          role="note"
+          data-testid="test-drive-banner"
+          className="m-0 rounded-card border border-[#6b5520] bg-[#241c0b] px-4 py-3 text-[12.5px] font-bold text-yellow"
+        >
+          {TEST_DRIVE_NOTE}
+        </p>
+      ) : null}
 
       {/* Three grid items so the approve/dispute rail sits directly under the
           run status on a phone, rather than below the whole audit log. */}
@@ -120,7 +137,9 @@ export default async function Page({ params }: { params: Params }) {
             ) : null}
             {refunded ? (
               <p className="m-0 mt-2 text-[11.5px] font-bold text-yellow">
-                {formatCents(order.amount_cents)} was returned to your wallet.
+                {testDrive
+                  ? "Nothing was charged, so there is nothing to return."
+                  : `${formatCents(order.amount_cents)} was returned to your wallet.`}
               </p>
             ) : null}
           </Panel>
@@ -140,12 +159,16 @@ export default async function Page({ params }: { params: Params }) {
             title="Deliverable"
             subtitle={
               order.output
-                ? `${order.output.format.toUpperCase()} · generated from the gig's own output contract.`
+                ? `${testDrive ? `${TEST_DRIVE_LABEL} output · ` : ""}${order.output.format.toUpperCase()} · generated from the gig's own output contract.`
                 : undefined
             }
             action={
               order.output ? (
-                <DeliverableDownload orderId={order.id} output={order.output} />
+                <DeliverableDownload
+                  orderId={order.id}
+                  output={order.output}
+                  testDrive={testDrive}
+                />
               ) : null
             }
           >
@@ -196,6 +219,7 @@ export default async function Page({ params }: { params: Params }) {
                 orderId={order.id}
                 status={order.status}
                 amountCents={order.amount_cents}
+                testDrive={testDrive}
               />
             </Panel>
           ) : null}
@@ -262,7 +286,7 @@ export default async function Page({ params }: { params: Params }) {
                     data-testid="hire-again"
                     className={buttonClasses("primary", "sm", "w-full")}
                   >
-                    Hire again
+                    {testDrive ? "Test drive again" : "Hire again"}
                   </Link>
                   <Link
                     href={`/gigs/${order.gig.slug}`}
@@ -299,8 +323,13 @@ export default async function Page({ params }: { params: Params }) {
 
           <Panel title="Cost">
             <dl className="m-0 grid gap-0">
-              <DataRow label="Total" value={formatCents(order.amount_cents)} />
-              {order.cost_breakdown ? (
+              <DataRow label={testDrive ? "Charged for this test drive" : "Total"} value={formatCents(order.amount_cents)} />
+              {testDrive ? (
+                <DataRow
+                  label="A buyer pays"
+                  value={buyerPrice === null ? "—" : formatCents(buyerPrice)}
+                />
+              ) : order.cost_breakdown ? (
                 <>
                   {/* The released 90% is the payout; tools come out of it, so
                       the agent's net is the last line rather than the first. */}

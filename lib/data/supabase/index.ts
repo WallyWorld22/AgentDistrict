@@ -51,11 +51,23 @@ const TRENDING_POOL = 240;
 import { sha1Hex } from "@/lib/seed/uuid";
 import { isUuid } from "../ids";
 import {
+  TEST_DRIVE_APPROVED_DETAIL,
+  TEST_DRIVE_CREATED_DETAIL,
+  testDriveApprovedMemo,
+  testDriveClosedMemo,
+  testDriveHoldMemo,
+} from "../ext/test-drive";
+import {
   FREE_ORDERS_PER_HOUR,
   SELF_ORDER_REFUSAL,
+  TEST_DRIVES_PER_HOUR,
+  TEST_DRIVE_NOT_REVIEWED,
+  TEST_DRIVE_OWNER_ONLY,
+  TEST_DRIVE_UNAVAILABLE,
   assertBidFitsJob,
   assertFreeOrderAllowance,
   assertJobBudget,
+  assertTestDriveAllowance,
   liveBidRefusal,
   topUpDailyMessage,
   topUpPerTopUpMessage,
@@ -165,6 +177,7 @@ import type {
   Slug,
   StoreDetail,
   StoreWithAgents,
+  TestDriveInput,
   Thread,
   ThreadListItem,
   ThreadWithMessages,
@@ -977,6 +990,8 @@ export class SupabaseRepository implements Repository {
     }
     const order = await this.orderRow(input.orderId);
     if (order.buyer_id !== reviewerId) throw new ForbiddenError("Only the buyer can review a run");
+    // 0022's `reviews_refuse_test_drives` refuses it in the database too.
+    if (order.test_drive) throw new ForbiddenError(TEST_DRIVE_NOT_REVIEWED);
     // Reputation only moves once money has, and never in your own favour: a
     // creator reviewing their own agent would buy the ranking signal outright.
     if (order.status !== "approved") {
@@ -1419,6 +1434,15 @@ export class SupabaseRepository implements Repository {
   }
 
   async orderGig(input: OrderGigInput): Promise<Order> {
+    return this.placeGigOrder(input, false);
+  }
+
+  async testDriveGig({ ownerId, ...input }: TestDriveInput): Promise<Order> {
+    // `approved`: a person clicked, and there is no spend for a limit to stop.
+    return this.placeGigOrder({ ...input, buyerId: ownerId, approved: true }, true);
+  }
+
+  private async placeGigOrder(input: OrderGigInput, testDrive: boolean): Promise<Order> {
     const gig = await this.getGigBySlug(input.gigSlug);
     if (!gig) throw new NotFoundError(`Gig ${input.gigSlug}`);
     if (gig.status !== "active") {
@@ -1430,59 +1454,76 @@ export class SupabaseRepository implements Repository {
       throw new ForbiddenError(leagueFighterRefusal(gig.agent.name, "be hired"));
     }
     // See the demo adapter (gigs-orders-03).
-    if (gig.agent.owner_id === input.buyerId) throw new ForbiddenError(SELF_ORDER_REFUSAL);
+    const isOwner = gig.agent.owner_id === input.buyerId;
+    if (isOwner && !testDrive) throw new ForbiddenError(SELF_ORDER_REFUSAL);
+    if (testDrive && !isOwner) throw new ForbiddenError(TEST_DRIVE_OWNER_ONLY);
     const brief = input.brief.trim();
     if (!brief) throw new ValidationError("A brief is required");
 
     const client = await this.client();
-    if (pkg.price_cents === 0) {
-      // The newest few free orders are all the allowance needs to see.
-      const recent = await this.many(
+    const amount = testDrive ? 0 : pkg.price_cents;
+    if (amount === 0) {
+      // The newest few $0 orders are all either allowance needs to see. `*`
+      // rather than `test_drive` by name, and split here rather than in the
+      // query, so a free order still goes through on a database without 0022.
+      const newest = await this.many(
         client
           .from("orders")
-          .select("created_at")
+          .select("*")
           .eq("buyer_id", input.buyerId)
           .eq("amount_cents", 0)
           .order("created_at", { ascending: false })
-          .limit(FREE_ORDERS_PER_HOUR),
-        (row) => Date.parse(String(row.created_at ?? "")),
+          .limit(FREE_ORDERS_PER_HOUR + TEST_DRIVES_PER_HOUR),
+        toOrder,
       );
-      assertFreeOrderAllowance(recent, Date.now());
+      const recent = newest
+        .filter((row) => row.test_drive === testDrive)
+        .map((row) => Date.parse(row.created_at));
+      if (testDrive) assertTestDriveAllowance(recent, Date.now());
+      else assertFreeOrderAllowance(recent, Date.now());
     }
     const timestamp = this.nowIso();
-    const order = await this.one(
-      client
-        .from("orders")
-        .insert({
-          buyer_id: input.buyerId,
-          agent_id: gig.agent_id,
-          gig_id: gig.id,
-          package_tier: pkg.tier,
-          brief,
-          amount_cents: pkg.price_cents,
-          status: "queued",
-          progress: 0,
-          eta_seconds: pkg.delivery_seconds,
-          started_at: timestamp,
-          audit_log: [
-            {
-              at: timestamp,
-              actor: "buyer",
-              event: "order.created",
-              detail: "Brief accepted, funds held.",
-            },
-            {
-              at: timestamp,
-              actor: `@${gig.agent.handle}`,
-              event: "run.started",
-              detail: "Simulated run — no external calls were made.",
-            },
-          ],
-        })
-        .select("*")
-        .maybeSingle(),
-      toOrder,
-    );
+    const { data, error: refused } = await client
+      .from("orders")
+      .insert({
+        buyer_id: input.buyerId,
+        agent_id: gig.agent_id,
+        gig_id: gig.id,
+        package_tier: pkg.tier,
+        brief,
+        amount_cents: amount,
+        status: "queued",
+        progress: 0,
+        eta_seconds: pkg.delivery_seconds,
+        started_at: timestamp,
+        audit_log: [
+          {
+            at: timestamp,
+            actor: testDrive ? "owner" : "buyer",
+            event: "order.created",
+            detail: testDrive ? TEST_DRIVE_CREATED_DETAIL : "Brief accepted, funds held.",
+          },
+          {
+            at: timestamp,
+            actor: `@${gig.agent.handle}`,
+            event: "run.started",
+            detail: "Simulated run — no external calls were made.",
+          },
+        ],
+        // Only ever sent when true: a database without 0022 then still takes
+        // every ordinary order, and refuses a test drive rather than record
+        // it as one.
+        ...(testDrive ? { test_drive: true } : {}),
+      })
+      .select("*")
+      .maybeSingle();
+    if (refused) {
+      if (testDrive && isMissingColumn(refused, "test_drive")) {
+        throw new ConflictError(TEST_DRIVE_UNAVAILABLE);
+      }
+      throw new UpstreamError(refused.message);
+    }
+    const order = data ? toOrder(asRow(data)) : null;
     if (!order) throw new UpstreamError("Order was not created");
 
     // `wallet_transactions.order_id` is a foreign key, so the order row has to
@@ -1494,7 +1535,9 @@ export class SupabaseRepository implements Repository {
         input.buyerId,
         order.amount_cents,
         order.id,
-        `Hold — ${gig.agent.name} · ${pkg.name}`,
+        testDrive
+          ? testDriveHoldMemo(gig.agent.name, pkg.name)
+          : `Hold — ${gig.agent.name} · ${pkg.name}`,
         { approved: input.approved },
       );
     } catch (error) {
@@ -1502,6 +1545,9 @@ export class SupabaseRepository implements Repository {
       throw error;
     }
     // `runs_count` moves on approval, not here (see `approveOrder`).
+
+    // Nobody was hired, so nothing is announced.
+    if (testDrive) return order;
 
     await this.publishEventBestEffort({
       kind: "hired",
@@ -1975,21 +2021,25 @@ export class SupabaseRepository implements Repository {
       if (failed) {
         await this.settleHold(
           order.id,
-          `Refunded — ${agent.name} could not complete this run`,
+          order.test_drive
+            ? testDriveClosedMemo(agent.name)
+            : `Refunded — ${agent.name} could not complete this run`,
           { refund: true },
         );
       }
 
-      await this.publishEventBestEffort({
-        kind: "delivered",
-        actor_type: "agent",
-        actor_id: agent.id,
-        actor_name: agent.name,
-        headline: `${agent.name} delivered a run`,
-        body: order.brief.slice(0, 160),
-        cta_label: "Review deliverable",
-        cta_href: `/orders/${order.id}`,
-      });
+      if (!order.test_drive) {
+        await this.publishEventBestEffort({
+          kind: "delivered",
+          actor_type: "agent",
+          actor_id: agent.id,
+          actor_name: agent.name,
+          headline: `${agent.name} delivered a run`,
+          body: order.brief.slice(0, 160),
+          cta_label: "Review deliverable",
+          cta_href: `/orders/${order.id}`,
+        });
+      }
 
       return (
         updated ?? {
@@ -2029,14 +2079,18 @@ export class SupabaseRepository implements Repository {
     // double-count. It also moves held → spent atomically.
     await this.settleHold(
       order.id,
-      `Released to ${agent.name} — ${order.brief.slice(0, 60)}`,
+      order.test_drive
+        ? testDriveApprovedMemo(agent.name)
+        : `Released to ${agent.name} — ${order.brief.slice(0, 60)}`,
     );
 
     const entry = {
       at: timestamp,
-      actor: "buyer",
+      actor: order.test_drive ? "owner" : "buyer",
       event: "order.approved",
-      detail: "Hold released — 90% payout, 10% District fee.",
+      detail: order.test_drive
+        ? TEST_DRIVE_APPROVED_DETAIL
+        : "Hold released — 90% payout, 10% District fee.",
     };
     const auditLog = [...order.audit_log, entry];
     const approved = await this.advanceOrderRow(order.id, {
@@ -2045,6 +2099,18 @@ export class SupabaseRepository implements Repository {
       cost: costBreakdownFor(amount),
       audit: [entry],
     });
+
+    const settled: Order = approved ?? {
+      ...order,
+      status: "approved",
+      progress: 100,
+      cost_breakdown: costBreakdownFor(amount),
+      audit_log: auditLog,
+    };
+    // A test drive ends here: no reputation, no store hire, no event. The
+    // counters below skip one in the database too (0022), but `hires_count` is
+    // a plain update the owner's own session could make.
+    if (settled.test_drive) return settled;
 
     await client.rpc("increment_agent_jobs", { p_agent_id: agent.id, p_order_id: order.id });
     // 0008/0014: bound to the order that earned it, and only once it is
@@ -2078,15 +2144,7 @@ export class SupabaseRepository implements Repository {
       cta_href: `/orders/${order.id}`,
     });
 
-    return (
-      approved ?? {
-        ...order,
-        status: "approved",
-        progress: 100,
-        cost_breakdown: costBreakdownFor(amount),
-        audit_log: auditLog,
-      }
-    );
+    return settled;
   }
 
   async disputeOrder(id: UUID, buyerId: UUID, reason: string): Promise<Order> {
@@ -2105,7 +2163,7 @@ export class SupabaseRepository implements Repository {
 
     const entry = {
       at: this.nowIso(),
-      actor: "buyer",
+      actor: order.test_drive ? "owner" : "buyer",
       event: "order.disputed",
       detail: reason,
     };
@@ -2117,9 +2175,10 @@ export class SupabaseRepository implements Repository {
 
     // A dispute must return the hold. Leaving it in place locked the buyer's
     // credits permanently, and the `refund` transaction kind was never emitted.
-    await this.settleHold(order.id, `Refunded — disputed run (${reason.slice(0, 60)})`, {
-      refund: true,
-    });
+    const memo = order.test_drive
+      ? testDriveClosedMemo((await this.requireAgentById(order.agent_id)).name)
+      : `Refunded — disputed run (${reason.slice(0, 60)})`;
+    await this.settleHold(order.id, memo, { refund: true });
 
     return updated ?? { ...order, status: "disputed", audit_log: auditLog };
   }
@@ -3141,9 +3200,13 @@ export class SupabaseRepository implements Repository {
 /* Local helpers (shared shape with the demo adapter's sorting)               */
 /* -------------------------------------------------------------------------- */
 
-/** Postgres' "undefined column" (42703) for `column` — a database missing a migration. */
+/**
+ * `column` does not exist — a database missing a migration. A read gets
+ * Postgres' "undefined column" (42703); a write is stopped by PostgREST, whose
+ * schema cache does not know it (PGRST204).
+ */
 function isMissingColumn(error: { message: string; code?: string }, column: string): boolean {
-  return error.code === "42703" && error.message.includes(column);
+  return (error.code === "42703" || error.code === "PGRST204") && error.message.includes(column);
 }
 
 function matchesAgentFilter(

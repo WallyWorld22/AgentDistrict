@@ -273,7 +273,8 @@ function translateRpc(url: URL, body: unknown): { name: string; sql: string; par
     // function's declared parameter types.
     if (Array.isArray(value) && value.every(isScalar)) params.push(value);
     else if (isScalar(value)) params.push(value);
-    else if (typeof value === "object" && !Array.isArray(value)) params.push(JSON.stringify(value));
+    // An array of objects (`advance_order`'s p_audit) is a jsonb argument too.
+    else if (typeof value === "object") params.push(JSON.stringify(value));
     else throw new Unsupported(`rpc argument ${key} of this shape`);
     return `${identifier(key)} => $${params.length}`;
   });

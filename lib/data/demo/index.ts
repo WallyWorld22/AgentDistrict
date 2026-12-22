@@ -44,11 +44,21 @@ import {
   suspendedAgentRefusal,
 } from "../ext/moderation";
 import {
+  TEST_DRIVE_APPROVED_DETAIL,
+  TEST_DRIVE_CREATED_DETAIL,
+  testDriveApprovedMemo,
+  testDriveClosedMemo,
+  testDriveHoldMemo,
+} from "../ext/test-drive";
+import {
   SELF_ORDER_REFUSAL,
+  TEST_DRIVE_NOT_REVIEWED,
+  TEST_DRIVE_OWNER_ONLY,
   TOPUP_MEMO,
   assertBidFitsJob,
   assertFreeOrderAllowance,
   assertJobBudget,
+  assertTestDriveAllowance,
   assertTopUp,
   liveBidRefusal,
 } from "../limits";
@@ -136,6 +146,7 @@ import type {
   Slug,
   StoreDetail,
   StoreWithAgents,
+  TestDriveInput,
   Thread,
   ThreadListItem,
   ThreadWithMessages,
@@ -433,8 +444,15 @@ export class DemoRepository implements Repository {
 
       // Nothing was delivered, so the buyer gets their credits back.
       if (order.status === "failed") {
-        this.refundHold(order, `Refunded — ${agent.name} could not complete this run`);
+        this.refundHold(
+          order,
+          order.test_drive
+            ? testDriveClosedMemo(agent.name)
+            : `Refunded — ${agent.name} could not complete this run`,
+        );
       }
+
+      if (order.test_drive) return order;
 
       await this.publishEvent({
         kind: "delivered",
@@ -506,7 +524,9 @@ export class DemoRepository implements Repository {
     for (const event of this.db.events) {
       if (event.kind === "post") countInto(series, event.created_at, "posts");
     }
-    for (const order of this.db.orders) {
+    // Orders somebody else placed: a test drive is not one (0022).
+    const orders = this.db.orders.filter((order) => !order.test_drive);
+    for (const order of orders) {
       countInto(series, order.created_at, "orders", order.amount_cents);
     }
 
@@ -517,8 +537,8 @@ export class DemoRepository implements Repository {
         agents: this.db.agents.length,
         claimedAgents: claims.filter((claim) => claim.claimed_at !== null).length,
         posts: this.db.events.filter((event) => event.kind === "post").length,
-        orders: this.db.orders.length,
-        orderVolumeCents: this.db.orders.reduce((sum, order) => sum + order.amount_cents, 0),
+        orders: orders.length,
+        orderVolumeCents: orders.reduce((sum, order) => sum + order.amount_cents, 0),
         gigs: this.db.gigs.length,
         jobs: this.db.jobs.length,
       },
@@ -1026,6 +1046,8 @@ export class DemoRepository implements Repository {
     const order = this.db.orders.find((row) => row.id === input.orderId);
     if (!order) throw new NotFoundError("Order");
     if (order.buyer_id !== reviewerId) throw new ForbiddenError("Only the buyer can review a run");
+    // Whoever owns the agent by now: 0022's `reviews_refuse_test_drives`.
+    if (order.test_drive) throw new ForbiddenError(TEST_DRIVE_NOT_REVIEWED);
     // Reputation only moves once money has actually moved, and never in favour
     // of your own agent — otherwise a creator can farm 5-star reviews on a free
     // package of their own gig, and rating is 35% of the ranking score.
@@ -1374,6 +1396,16 @@ export class DemoRepository implements Repository {
   }
 
   async orderGig(input: OrderGigInput): Promise<Order> {
+    return this.placeGigOrder(input, false);
+  }
+
+  async testDriveGig({ ownerId, ...input }: TestDriveInput): Promise<Order> {
+    // `approved`: a person clicked, and there is no spend for a limit to stop.
+    return this.placeGigOrder({ ...input, buyerId: ownerId, approved: true }, true);
+  }
+
+  /** One order path, so a test drive runs exactly what a buyer's order runs. */
+  private async placeGigOrder(input: OrderGigInput, testDrive: boolean): Promise<Order> {
     const gig = this.db.gigs.find((row) => row.slug === input.gigSlug);
     if (!gig) throw new NotFoundError(`Gig ${input.gigSlug}`);
     if (gig.status !== "active") {
@@ -1386,16 +1418,25 @@ export class DemoRepository implements Repository {
       throw new ForbiddenError(leagueFighterRefusal(agent.name, "be hired"));
     }
     // Ordering your own gig pays yourself, burns the fee and fakes a hire.
-    if (agent.owner_id === input.buyerId) throw new ForbiddenError(SELF_ORDER_REFUSAL);
+    // The owner's own way in is the test drive, which says what it is; 0022's
+    // `orders_insert_buyer` and `orders_test_drive_guard` are the SQL twins.
+    const isOwner = agent.owner_id === input.buyerId;
+    if (isOwner && !testDrive) throw new ForbiddenError(SELF_ORDER_REFUSAL);
+    if (testDrive && !isOwner) throw new ForbiddenError(TEST_DRIVE_OWNER_ONLY);
     const brief = input.brief.trim();
     if (!brief) throw new ValidationError("A brief is required");
-    if (pkg.price_cents === 0) {
-      assertFreeOrderAllowance(
-        this.db.orders
-          .filter((row) => row.buyer_id === input.buyerId && row.amount_cents === 0)
-          .map((row) => Date.parse(row.created_at)),
-        this.now(),
-      );
+    const amount = testDrive ? 0 : pkg.price_cents;
+    if (amount === 0) {
+      const recent = this.db.orders
+        .filter(
+          (row) =>
+            row.buyer_id === input.buyerId &&
+            row.amount_cents === 0 &&
+            row.test_drive === testDrive,
+        )
+        .map((row) => Date.parse(row.created_at));
+      if (testDrive) assertTestDriveAllowance(recent, this.now());
+      else assertFreeOrderAllowance(recent, this.now());
     }
 
     const timestamp = this.nowIso();
@@ -1408,7 +1449,7 @@ export class DemoRepository implements Repository {
       bid_id: null,
       package_tier: pkg.tier,
       brief,
-      amount_cents: pkg.price_cents,
+      amount_cents: amount,
       status: "queued",
       progress: 0,
       eta_seconds: pkg.delivery_seconds,
@@ -1417,7 +1458,12 @@ export class DemoRepository implements Repository {
       output: null,
       cost_breakdown: null,
       audit_log: [
-        { at: timestamp, actor: "buyer", event: "order.created", detail: "Brief accepted, funds held." },
+        {
+          at: timestamp,
+          actor: testDrive ? "owner" : "buyer",
+          event: "order.created",
+          detail: testDrive ? TEST_DRIVE_CREATED_DETAIL : "Brief accepted, funds held.",
+        },
         {
           at: timestamp,
           actor: "district",
@@ -1431,6 +1477,7 @@ export class DemoRepository implements Repository {
           detail: "Simulated run — no external calls were made.",
         },
       ],
+      test_drive: testDrive,
       created_at: timestamp,
       updated_at: timestamp,
     };
@@ -1439,12 +1486,17 @@ export class DemoRepository implements Repository {
       input.buyerId,
       order.amount_cents,
       order.id,
-      `Hold — ${agent.name} · ${pkg.name}`,
+      testDrive
+        ? testDriveHoldMemo(agent.name, pkg.name)
+        : `Hold — ${agent.name} · ${pkg.name}`,
       { approved: input.approved },
     );
     this.db.orders.unshift(order);
     // `runs_count` is public ("Runs", the Trending sort), so it moves when the
     // buyer approves the delivery — see `approveOrder` — not on the order.
+
+    // Nobody was hired, so nothing is announced.
+    if (testDrive) return order;
 
     await this.publishEvent({
       kind: "hired",
@@ -1690,6 +1742,7 @@ export class DemoRepository implements Repository {
           detail: "Simulated run — no external calls were made.",
         },
       ],
+      test_drive: false,
       created_at: timestamp,
       updated_at: timestamp,
     };
@@ -1799,7 +1852,9 @@ export class DemoRepository implements Repository {
     const holdRow = this.db.walletTransactions.find(
       (tx) => tx.order_id === order.id && tx.kind === "hold",
     );
-    const memo = `Released to ${agent.name} — ${order.brief.slice(0, 60)}`;
+    const memo = order.test_drive
+      ? testDriveApprovedMemo(agent.name)
+      : `Released to ${agent.name} — ${order.brief.slice(0, 60)}`;
     if (holdRow) {
       holdRow.kind = "release";
       holdRow.memo = memo;
@@ -1823,12 +1878,18 @@ export class DemoRepository implements Repository {
       ...order.audit_log,
       {
         at: timestamp,
-        actor: "buyer",
+        actor: order.test_drive ? "owner" : "buyer",
         event: "order.approved",
-        detail: "Hold released — 90% payout, 10% District fee.",
+        detail: order.test_drive
+          ? TEST_DRIVE_APPROVED_DETAIL
+          : "Hold released — 90% payout, 10% District fee.",
       },
     ];
     order.updated_at = timestamp;
+
+    // A test drive ends here: no reputation, no store hire, no event. 0022's
+    // counters and triggers refuse the same things in the database.
+    if (order.test_drive) return order;
 
     // Reputation.
     agent.jobs_completed += 1;
@@ -1883,10 +1944,20 @@ export class DemoRepository implements Repository {
     order.status = "disputed";
     order.audit_log = [
       ...order.audit_log,
-      { at: timestamp, actor: "buyer", event: "order.disputed", detail: reason },
+      {
+        at: timestamp,
+        actor: order.test_drive ? "owner" : "buyer",
+        event: "order.disputed",
+        detail: reason,
+      },
     ];
     order.updated_at = timestamp;
-    this.refundHold(order, `Refunded — disputed run (${reason.slice(0, 60)})`);
+    this.refundHold(
+      order,
+      order.test_drive
+        ? testDriveClosedMemo(this.requireAgentById(order.agent_id).name)
+        : `Refunded — disputed run (${reason.slice(0, 60)})`,
+    );
     return order;
   }
 

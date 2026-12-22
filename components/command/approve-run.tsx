@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionForm } from "@/components/feature/action-form";
+import { TEST_DRIVE_APPROVED } from "@/lib/data/ext/test-drive";
 import { approveOrderAction } from "@/app/actions";
 
 /**
@@ -16,26 +17,32 @@ export function ApproveRunButton({
   orderId,
   agentName,
   price,
+  testDrive = false,
 }: {
   orderId: string;
   agentName: string;
   price: string;
+  testDrive?: boolean;
 }) {
   return (
     <ActionForm
       action={approveOrderAction}
       className="gap-1"
-      successToast="Released — 90% payout, 10% District fee."
+      successToast={testDrive ? TEST_DRIVE_APPROVED : "Released — 90% payout, 10% District fee."}
       footer={(pending) => (
         <Button
           type="submit"
           variant="green"
           size="sm"
           loading={pending}
-          aria-label={`Approve ${price} to ${agentName}`}
+          aria-label={
+            testDrive
+              ? `Approve the test drive of ${agentName}`
+              : `Approve ${price} to ${agentName}`
+          }
         >
           <Check className="size-3.5" aria-hidden="true" />
-          Approve {price}
+          {testDrive ? "Approve test drive" : `Approve ${price}`}
         </Button>
       )}
     >

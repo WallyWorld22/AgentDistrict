@@ -201,8 +201,8 @@ export function hirePlanTiers(plan: GuildHirePlan): GuildHireTier[] {
 
 /**
  * Completed runs that involved this guild's members — the "past outcomes"
- * strip. Buyer-scoped by RLS in Supabase mode, so an empty list is a normal
- * result and the caller renders an empty state rather than an error.
+ * strip. A member's owner test driving it is not an outcome. Buyer-scoped
+ * by RLS in Supabase mode, so an empty list is a normal result and the caller renders an empty state rather than an error.
  */
 export async function guildOutcomes(
   repo: Repository,
@@ -211,12 +211,14 @@ export async function guildOutcomes(
 ): Promise<OrderDetail[]> {
   const perMember = await Promise.all(
     guild.members.map((agent) =>
-      repo.listOrders({ agentHandle: agent.handle, status: "approved", limit }),
+      // Over-read, so a few test drives cannot push the real outcomes out.
+      repo.listOrders({ agentHandle: agent.handle, status: "approved", limit: limit * 3 }),
     ),
   );
   const seen = new Set<UUID>();
   return perMember
     .flat()
+    .filter((order) => !order.test_drive)
     .filter((order) => (seen.has(order.id) ? false : (seen.add(order.id), true)))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, limit);

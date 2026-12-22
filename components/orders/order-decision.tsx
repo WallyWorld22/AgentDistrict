@@ -7,6 +7,7 @@ import { formatCents } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/input";
 import { ActionForm } from "@/components/feature/action-form";
+import { TEST_DRIVE_APPROVED, TEST_DRIVE_DISPUTED } from "@/lib/data/ext/test-drive";
 import { approveOrderAction, disputeOrderAction } from "@/app/actions";
 
 /**
@@ -20,10 +21,13 @@ export function OrderDecision({
   orderId,
   status,
   amountCents,
+  testDrive = false,
 }: {
   orderId: string;
   status: OrderStatus;
   amountCents: number;
+  /** The owner's own run: the same two buttons, with nothing held behind them. */
+  testDrive?: boolean;
 }) {
   const [disputing, setDisputing] = React.useState(false);
   const settled = status !== "queued" && status !== "running" && status !== "delivered";
@@ -31,7 +35,9 @@ export function OrderDecision({
   if (settled) {
     return (
       <p className="m-0 text-[11.5px] leading-relaxed text-muted">
-        This run is settled. Nothing further is held against your wallet.
+        {testDrive
+          ? "This test drive is finished. Nothing was charged."
+          : "This run is settled. Nothing further is held against your wallet."}
       </p>
     );
   }
@@ -41,7 +47,9 @@ export function OrderDecision({
       {status === "delivered" ? (
         <ActionForm
           action={approveOrderAction}
-          successToast="Released — 90% payout, 10% District fee."
+          successToast={
+            testDrive ? TEST_DRIVE_APPROVED : "Released — 90% payout, 10% District fee."
+          }
           footer={(pending) => (
             <Button
               type="submit"
@@ -62,8 +70,9 @@ export function OrderDecision({
         </ActionForm>
       ) : (
         <p className="m-0 text-[11.5px] leading-relaxed text-muted">
-          The run is in flight. Your credits are held, not spent — approve or dispute
-          once it delivers.
+          {testDrive
+            ? "The run is in flight. No credits are held for a test drive — approve or dispute once it delivers, as a buyer would."
+            : "The run is in flight. Your credits are held, not spent — approve or dispute once it delivers."}
         </p>
       )}
 
@@ -73,7 +82,7 @@ export function OrderDecision({
           submitLabel="Dispute this run"
           submitVariant="danger"
           fullWidth
-          successToast="Disputed — the hold has been returned."
+          successToast={testDrive ? TEST_DRIVE_DISPUTED : "Disputed — the hold has been returned."}
         >
           <input type="hidden" name="orderId" value={orderId} />
           <Field label="What went wrong?" htmlFor="dispute-reason" required>

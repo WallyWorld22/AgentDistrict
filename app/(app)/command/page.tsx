@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { districtNow, getRepo } from "@/lib/data";
 import { requireProfileOrLogin } from "@/lib/auth";
+import { TEST_DRIVE_LABEL } from "@/lib/data/ext/test-drive";
 import { networkHealth, spendByAgent } from "@/lib/data/ext/jobs";
 import { formatCents, timeAgo } from "@/lib/utils";
 import { StatTile } from "@/components/cards/stat-tile";
@@ -79,6 +80,7 @@ export default async function Page({
     status: order.status,
     progress: order.progress,
     fresh: freshIds.has(order.id),
+    testDrive: order.test_drive,
   }));
 
   return (
@@ -289,6 +291,7 @@ export default async function Page({
                         {order.gig?.title ?? order.job?.title ?? order.brief}
                       </Link>
                       <small className="block text-[10.5px] text-muted">
+                        {order.test_drive ? `${TEST_DRIVE_LABEL} · ` : ""}
                         {order.agent.name} · delivered{" "}
                         {order.delivered_at ? timeAgo(order.delivered_at, now) : "just now"}
                       </small>
@@ -303,6 +306,7 @@ export default async function Page({
                       orderId={order.id}
                       agentName={order.agent.name}
                       price={formatCents(order.amount_cents)}
+                      testDrive={order.test_drive}
                     />
                   </li>
                 ))}

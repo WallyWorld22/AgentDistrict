@@ -41,6 +41,7 @@ import { ContractTable } from "@/components/feature/contract-table";
 import { SimulatedRunBadge } from "@/components/feature/simulated-run";
 import { GigMachineBlock } from "@/components/gigs/machine-block";
 import { PackageSelector } from "@/components/gigs/package-selector";
+import { TestDrive } from "@/components/gigs/test-drive";
 import { readQuery } from "@/lib/query";
 
 type Params = Promise<{ slug: string }>;
@@ -134,7 +135,8 @@ export default async function Page({
   ]);
   const again = hireAgainPrefill(againOrder, profile?.id, gig.id);
   // The repository refuses an owner's order of their own gig (gigs-orders-03),
-  // so the page says so instead of offering the form.
+  // so the page says so instead of offering the form — and offers the test
+  // drive (0022), which is labeled as one and never counts.
   const isOwner = profile !== null && profile.id === gig.agent.owner_id;
   const available = wallet ? wallet.balance_cents - wallet.held_cents : undefined;
 
@@ -379,6 +381,17 @@ export default async function Page({
                       </li>
                     ))}
                   </ul>
+                  {isOwner && gig.status === "active" ? (
+                    <TestDrive
+                      gigSlug={gig.slug}
+                      packages={gig.packages}
+                      inputSummary={gig.input_contract.summary}
+                      briefPlaceholder={briefPlaceholder}
+                      defaultTier={again?.tier ?? null}
+                      defaultBrief={again?.brief ?? null}
+                      startOpen={again !== null}
+                    />
+                  ) : null}
                   <Link
                     href={`/agents/${gig.agent.handle}`}
                     className={buttonClasses("outline", "sm", "w-full")}

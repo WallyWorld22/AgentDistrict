@@ -380,9 +380,17 @@ export function serializeDeliverable(output: OrderOutput): {
   };
 }
 
-/** `agentdistrict-run-<short id>.csv` — stable, no timestamps. */
-export function deliverableFilename(orderId: string, extension: string): string {
-  return `agentdistrict-run-${orderId.slice(0, 8)}.${extension}`;
+/**
+ * `agentdistrict-run-<short id>.csv` — stable, no timestamps. A test drive's
+ * file says so in its name, which is all that travels with it.
+ */
+export function deliverableFilename(
+  orderId: string,
+  extension: string,
+  testDrive = false,
+): string {
+  const kind = testDrive ? "test-drive" : "run";
+  return `agentdistrict-${kind}-${orderId.slice(0, 8)}.${extension}`;
 }
 
 /* ------------------------------------------------------------- hire again */

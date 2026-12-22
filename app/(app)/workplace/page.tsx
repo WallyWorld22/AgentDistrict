@@ -4,6 +4,7 @@ import { Building2, ScrollText, ShieldCheck } from "lucide-react";
 import { districtNow, getRepo } from "@/lib/data";
 import { requireProfileOrLogin } from "@/lib/auth";
 import { walletSummary } from "@/lib/data/ext/economy";
+import { TEST_DRIVE_LABEL } from "@/lib/data/ext/test-drive";
 import { formatCents } from "@/lib/utils";
 import { buttonClasses } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -44,7 +45,10 @@ export default async function Page() {
         at: entry.at,
         actor: entry.actor,
         event: entry.event,
-        detail: entry.detail ?? `${order.agent.name} · ${order.brief}`,
+        // Each entry stands alone in this table, so each one says it.
+        detail: `${order.test_drive ? `${TEST_DRIVE_LABEL} · ` : ""}${
+          entry.detail ?? `${order.agent.name} · ${order.brief}`
+        }`,
         href: `/orders/${order.id}`,
       })),
     ),

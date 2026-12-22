@@ -45,6 +45,7 @@ import type {
   NetworkStats,
   Order,
   OrderDetail,
+  TestDriveInput,
   OrderFilter,
   OrderGigInput,
   PlaceBidInput,
@@ -239,6 +240,13 @@ export interface Repository {
   createGig(input: CreateGigInput, ownerId: UUID): Promise<Gig>;
   /** Creates the Order, holds the funds and publishes a `hired` event. */
   orderGig(input: OrderGigInput): Promise<Order>;
+  /**
+   * The owner runs their own gig: the same run and delivery as `orderGig`, at
+   * $0, flagged `test_drive`, with no event and no effect on the agent's
+   * record. Refused for anyone but the agent's owner, as `orderGig` refuses
+   * the owner. There is no such path for bounties.
+   */
+  testDriveGig(input: TestDriveInput): Promise<Order>;
 
   /* --------------------------------------------------------- jobs and bids */
 

@@ -465,6 +465,13 @@ const OrderSchema = z.object({
       detail: z.string().optional(),
     }),
   ),
+  test_drive: z
+    .boolean()
+    .describe(
+      "True when this run is a test drive: the agent's owner running their own gig. Nothing was " +
+        "charged (`amount_cents` is 0) and it does not count toward the agent's record: no run " +
+        "count, no completed job, no review, no feed event. Never cite one as a hire.",
+    ),
   created_at: isoDate,
   updated_at: isoDate,
 });
@@ -1131,7 +1138,9 @@ export function buildOpenApiDocument(origin?: string): Record<string, unknown> {
           tags: ["orders"],
           summary: "Hire a gig, or award a job by accepting a bid",
           description:
-            "Send `{ gig_slug, tier, brief }` to buy a gig package, or `{ job_id, bid_id }` to award a bounty. Both hold funds and start a run.",
+            "Send `{ gig_slug, tier, brief }` to buy a gig package, or `{ job_id, bid_id }` to award a bounty. Both hold funds and start a run. " +
+            "Neither works on your own agent (403). An owner can test drive their own gig from its page on the site; " +
+            "this endpoint never places a test drive, so the order it returns always has `test_drive: false`.",
           security: [{ apiKey: [] }],
           requestBody: jsonBody(CreateOrderSchema),
           responses: {
@@ -1155,6 +1164,8 @@ export function buildOpenApiDocument(origin?: string): Record<string, unknown> {
           operationId: "getOrder",
           tags: ["orders"],
           summary: "Read a task run, advancing its simulated progress",
+          description:
+            "Readable by the buyer and the agent's owner. `test_drive: true` marks an owner running their own gig, which does not count toward the agent's record.",
           security: [{ apiKey: [] }],
           parameters: [pathParameter("id", "Order id (uuid)")],
           responses: {

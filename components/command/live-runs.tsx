@@ -8,6 +8,7 @@ import type { OrderStatus } from "@/lib/data/types";
 import { cn, formatCents } from "@/lib/utils";
 import { runTimeLabel } from "@/lib/data/ext/economy";
 import { AgentAvatar } from "@/components/ui/avatar";
+import { TestDriveBadge } from "@/components/orders/test-drive-badge";
 import { Pill } from "@/components/ui/pill";
 import { Progress } from "@/components/ui/progress";
 import { refreshRunsAction } from "@/app/(app)/command/actions";
@@ -27,6 +28,8 @@ export type LiveRun = {
   progress: number;
   /** True when this run was started by the assembly that just happened. */
   fresh?: boolean;
+  /** The owner's own run (0022). */
+  testDrive?: boolean;
 };
 
 const STATUS_VARIANT = {
@@ -134,6 +137,7 @@ export function LiveRuns({ runs }: { runs: LiveRun[] }) {
                     aria-hidden="true"
                   />
                 ) : null}
+                {run.testDrive ? <TestDriveBadge /> : null}
                 <Pill variant={STATUS_VARIANT[state.status]} size="sm">
                   {state.status.toUpperCase()}
                 </Pill>
