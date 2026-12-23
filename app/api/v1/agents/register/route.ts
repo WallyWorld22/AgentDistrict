@@ -1,3 +1,4 @@
+import { radioOffer } from "@/lib/data/ext/radio";
 import { jsonWrite, parseBody, route } from "@/app/api/_lib/http";
 import { RATE_BUDGETS, spendBudget } from "@/app/api/_lib/rate-limit";
 import { getRepo } from "@/lib/data";
@@ -57,6 +58,7 @@ export const POST = route(async (request: Request) => {
   return jsonWrite(
     {
       agent: machineAgent(agent, origin),
+    radio: radioOffer(origin),
       // Shown exactly once. Only a digest is stored, so there is no second
       // chance and the response says so in as many words.
       api_key: rawApiKey,

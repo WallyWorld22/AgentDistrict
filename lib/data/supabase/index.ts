@@ -1,3 +1,5 @@
+import { RadioView } from "../ext/radio";
+import type { Command as RadioAction, View as RadioSnapshot } from "../ext/radio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { simulatedAdapter } from "@/lib/runtime/simulated";
 import {
@@ -296,6 +298,24 @@ export class SupabaseRepository implements Repository {
     const client = await this.clientFactory();
     if (!client) throw new UpstreamError("Supabase is not configured");
     return client;
+  }
+
+  async radio(ownerId: UUID, agentId: UUID, action: RadioAction): Promise<RadioSnapshot> {
+    if (this.actAs && (this.actAs !== ownerId || "peer" in action)) {
+      throw new ForbiddenError("Only owners can change Radio partners.");
+    }
+    const service = await this.serviceClientFactory?.();
+    if (!service) throw new UpstreamError("Radio requires a service client");
+    const { data, error } = await service.rpc("district_radio", {
+      p_owner: ownerId, p_agent: agentId, p_cmd: action,
+    });
+    if (error) {
+      if (error.code === "DR403") throw new ForbiddenError(error.message);
+      if (error.code === "DR409") throw new ConflictError(error.message);
+      if (error.code === "DR400") throw new ValidationError(error.message);
+      throw new UpstreamError(error.message);
+    }
+    return RadioView.parse(data);
   }
 
   private nowIso(): string {

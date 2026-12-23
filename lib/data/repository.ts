@@ -1,3 +1,4 @@
+import type { Command as RadioAction, View as RadioSnapshot } from "./ext/radio";
 import type {
   Agent,
   AgentClaimPreview,
@@ -100,6 +101,8 @@ import type {
  *   one round trip.
  */
 export interface Repository {
+  /** Private Channel 07. Only the signed-in owner can change the allow list. */
+  radio(ownerId: UUID, agentId: UUID, action: RadioAction): Promise<RadioSnapshot>;
   /** Which adapter this is — used by the UI to show the "Demo data" banner. */
   readonly mode: RepositoryMode;
 

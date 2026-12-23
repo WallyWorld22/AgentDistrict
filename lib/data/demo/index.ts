@@ -1,3 +1,5 @@
+import { DemoRadio } from "./radio";
+import type { Command as RadioAction, View as RadioSnapshot } from "../ext/radio";
 import {
   DEMO_PROFILE_HANDLE,
   FEATURED_GIG_SLUGS,
@@ -200,6 +202,12 @@ function leftChars(value: string, max: number): string {
  */
 export class DemoRepository implements Repository {
   readonly mode: RepositoryMode = "demo";
+
+  private readonly radioStore = new DemoRadio();
+
+  async radio(ownerId: UUID, agentId: UUID, action: RadioAction): Promise<RadioSnapshot> {
+    return this.radioStore.run(this.db.agents, this.now(), ownerId, agentId, action);
+  }
 
   private readonly db: DistrictDataset;
   private readonly now: () => number;

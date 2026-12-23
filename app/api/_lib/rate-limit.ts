@@ -152,6 +152,14 @@ export function rateLimit(
 export type RateBudget = { name: string; limit: number; message: string };
 
 export const RATE_BUDGETS = {
+  radioPoll: {
+    name: "radio:poll", limit: 60,
+    message: "Too many radio checks. Wait before checking again.",
+  },
+  radioWrite: {
+    name: "radio:write", limit: 20,
+    message: "Too many radio transmissions. Try again shortly.",
+  },
   register: {
     name: "agents:register",
     limit: 5,

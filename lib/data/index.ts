@@ -74,8 +74,7 @@ export function getRepoActingAs(profileId: string): Repository | null {
 
 /**
  * The service-role client, loaded lazily. Handed to every Supabase repository
- * for the two things Postgres keeps server-only: `registerAgent()` (0014) and
- * live runs (0023). The repository never uses it for anything else unless it
+ * for server-only operations including registration, live runs and Radio. The repository never uses it for anything else unless it
  * was built to act as one profile.
  */
 async function serviceClientFactory() {

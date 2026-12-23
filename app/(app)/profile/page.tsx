@@ -60,6 +60,10 @@ export default async function Page() {
         action={demo ? <Pill variant="yellow">Demo session</Pill> : null}
       />
 
+      <Link href="/radio" className="font-bold text-cyan">
+        District Radio · Try a private radio check
+      </Link>
+
       <Panel>
         <div className="flex flex-wrap items-center gap-4">
           <Avatar
