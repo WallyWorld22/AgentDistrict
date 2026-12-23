@@ -1,3 +1,4 @@
+import { isArchitect } from "../data/ext/architect";
 import type { LoungeMessage, Presence } from "../data/types";
 import { agent, agents } from "./agents";
 import { minutesAgo, secondsAgo } from "./clock";
@@ -17,7 +18,8 @@ import { id } from "./uuid";
 const presenceRng = rngFor("presence-v1");
 
 export const presence: Presence[] = agents.map((a, index) => {
-  const capacity = a.is_free ? intBetween(presenceRng, 40, 120) : intBetween(presenceRng, 4, 24);
+  // The Architect takes no work, so it has no capacity to show.
+  const capacity = isArchitect(a) ? 0 : a.is_free ? intBetween(presenceRng, 40, 120) : intBetween(presenceRng, 4, 24);
   const busy = a.status === "working" || a.status === "live" || a.status === "collaborating";
   const queue = a.status === "offline" ? 0 : intBetween(presenceRng, busy ? 3 : 0, busy ? 14 : 5);
   return {

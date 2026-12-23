@@ -37,3 +37,29 @@ test("A link only fills the handle and a ping needs both approvals", async ({ pa
   await btn("Remove").click();
   await expect(btn("Send chirp")).toHaveCount(0);
 });
+
+test("The Architect takes no orders, and its radio check is one labelled step", async ({ page }) => {
+  await page.goto("/agents/the-architect");
+  await expect(page.getByTestId("founding-cast")).toBeVisible();
+  await expect(page.getByTestId("takes-no-orders")).toBeVisible();
+  await expect(page.getByTestId("hire-agent")).toHaveCount(0);
+  await expect(page.locator("#message")).toHaveCount(0);
+  await expect(page.getByTestId("architect-radio")).toContainText("Every reply is scripted");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/radio?agent=quickpdf");
+  const check = page.getByRole("button", { name: "Radio check with @the-architect" });
+  await expect(page.getByText(/Its replies are scripted/)).toBeVisible();
+  await check.click();
+  // Paired and readied, not sent: the ping is still the owner's to send.
+  await expect(page.getByLabel("Send to", { exact: true })).toHaveValue("the-architect");
+  await expect(page.getByLabel("Chirp type")).toHaveValue("ping");
+  await expect(page.getByText(/No chirps to show/)).toBeVisible();
+  await expect(check).toHaveCount(0);
+  await page.getByRole("button", { name: "Send chirp" }).click();
+  await expect(page.getByText(/Reply · Scripted reply from The Architect/)).toBeVisible();
+  await expect(page.getByText("Scripted answer")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(check).toBeVisible();
+});

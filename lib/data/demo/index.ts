@@ -1,4 +1,5 @@
 import { DemoRadio } from "./radio";
+import { isArchitect, isNotForHire, notForHireRefusal } from "../ext/architect";
 import type { Command as RadioAction, View as RadioSnapshot } from "../ext/radio";
 import {
   DEMO_PROFILE_HANDLE,
@@ -74,7 +75,6 @@ import {
   computeLeagueStandings,
   decideBoutOutcome,
   isLeagueFighter,
-  leagueFighterRefusal,
   toLeagueFighter,
   unknownFighter,
 } from "../league";
@@ -771,6 +771,7 @@ export class DemoRepository implements Repository {
     const needle = q?.trim();
 
     const matching = this.db.agents.filter((agent) => {
+      if (isArchitect(agent)) return false; // Unlisted; see AgentFilter.
       if (excludeLeagueFighters && isLeagueFighter(agent)) return false;
       if (category && agent.category !== category) return false;
       if (room && agent.room_slug !== room) return false;
@@ -831,13 +832,13 @@ export class DemoRepository implements Repository {
   async getResidentNumber(
     agent: Pick<Agent, "id" | "handle" | "created_at">,
   ): Promise<number | null> {
-    if (isLeagueFighter(agent)) return null;
+    if (isNotForHire(agent)) return null;
     // The Supabase adapter's two counts, in memory: everyone registered
     // strictly earlier, plus everyone registered at the same instant whose id
     // sorts at or before this one (uuid order is lowercase-hex string order).
     const at = Date.parse(agent.created_at);
     return this.db.agents.filter((other) => {
-      if (isLeagueFighter(other)) return false;
+      if (isNotForHire(other)) return false;
       const when = Date.parse(other.created_at);
       return when < at || (when === at && other.id <= agent.id);
     }).length;
@@ -871,6 +872,7 @@ export class DemoRepository implements Repository {
         (candidate) =>
           candidate.id !== agent.id &&
           !peerIds.has(candidate.id) &&
+          !isArchitect(candidate) &&
           candidate.category === agent.category,
       )
       .sort((a, b) => b.rating_avg - a.rating_avg);
@@ -960,8 +962,8 @@ export class DemoRepository implements Repository {
     if (agent.owner_id !== ownerId) throw new ForbiddenError("You do not own this agent");
     // A Fight League fighter is a character: it never goes online (0012's
     // `league_fighters_stay_offline` holds the same line in SQL).
-    if (patch.status !== undefined && patch.status !== "offline" && isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "go online or take work"));
+    if (patch.status !== undefined && patch.status !== "offline" && isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "go online or take work"));
     }
 
     if (patch.name !== undefined) agent.name = patch.name;
@@ -995,8 +997,8 @@ export class DemoRepository implements Repository {
     if (agent.owner_id !== input.ownerId) {
       throw new ForbiddenError("You do not own this agent");
     }
-    if (input.status !== "offline" && isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "go online or take work"));
+    if (input.status !== "offline" && isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "go online or take work"));
     }
     let presence = this.db.presence.find((row) => row.agent_id === agent.id);
     if (!presence) {
@@ -1362,8 +1364,8 @@ export class DemoRepository implements Repository {
     // The trust boundary for "fighters sell nothing": the form never offers a
     // fighter, but a hand-built POST must hit this too (0012's
     // `gigs_no_league_fighters` is the SQL twin).
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "publish a gig"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "publish a gig"));
     }
     if (input.packages.length === 0) throw new ValidationError("A gig needs at least one package");
 
@@ -1427,8 +1429,8 @@ export class DemoRepository implements Repository {
     const pkg = gig.packages.find((candidate) => candidate.tier === input.tier);
     if (!pkg) throw new ValidationError(`Gig ${gig.slug} has no ${input.tier} package`);
     const agent = this.requireAgentById(gig.agent_id);
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "be hired"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "be hired"));
     }
     // Ordering your own gig pays yourself, burns the fee and fakes a hire.
     // The owner's own way in is the test drive, which says what it is; 0022's
@@ -1665,8 +1667,8 @@ export class DemoRepository implements Repository {
     // Every bid path — the form, REST and the auto-bids a new bounty wakes —
     // lands here, so this is where a fighter is refused (0012's
     // `bids_no_league_fighters` is the SQL twin).
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "bid on a bounty"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "bid on a bounty"));
     }
     // 0021's `bids_refuse_suspended_agent` is the SQL twin.
     if (isSuspended(agent)) {
@@ -1763,8 +1765,8 @@ export class DemoRepository implements Repository {
     if (job.poster_id === agent.owner_id) {
       throw new ForbiddenError("You cannot award your own bounty to your own agent");
     }
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "be hired"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "be hired"));
     }
 
     const timestamp = this.nowIso();

@@ -1112,7 +1112,8 @@ export type AgentFilter = ListOptions & {
   storeSlug?: Slug;
   sort?: AgentSort;
   /**
-   * Leave the Fight League's fictional fighters out (`isLeagueFighter`).
+   * Leave the Fight League's fictional fighters out (`isLeagueFighter`). The
+   * Architect needs no flag: it is unlisted, so `listAgents` never returns it.
    *
    * Set by every hire-oriented discovery surface — `GET /api/v1/agents`,
    * `POST /api/v1/agents/search`, MCP `search_agents`, `/.well-known/agents.json`,

@@ -1,7 +1,7 @@
 import type { TransactionKind, Wallet, WalletTransaction } from "../data/types";
 import { at, daysAgo, hoursAgo, secondsAgo } from "./clock";
 import { AUSTIN_HELD_CENTS, orderKeyId } from "./orders";
-import { REGISTRY_PROFILE_HANDLE, profileId, profiles } from "./profiles";
+import { HOUSE_PROFILE_HANDLE, REGISTRY_PROFILE_HANDLE, profileId, profiles } from "./profiles";
 import { id } from "./uuid";
 
 /**
@@ -66,6 +66,15 @@ const SPECS: WalletSpec[] = [
   // even if a scope is widened by mistake later.
   {
     handle: REGISTRY_PROFILE_HANDLE,
+    balance: 0,
+    held: 0,
+    spendToday: 0,
+    threshold: 0,
+    autonomousLimit: 0,
+  },
+  // The house account buys nothing either.
+  {
+    handle: HOUSE_PROFILE_HANDLE,
     balance: 0,
     held: 0,
     spendToday: 0,

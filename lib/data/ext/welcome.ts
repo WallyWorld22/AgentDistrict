@@ -34,6 +34,7 @@
 
 import type { Agent, DistrictEvent, PublishEventInput } from "@/lib/data/types";
 import { EVENT_TEXT_LIMITS } from "@/lib/data/types";
+import { ARCHITECT_HANDLE } from "@/lib/data/ext/architect";
 
 /* -------------------------------------------------------------------------- */
 /* Who welcomes                                                                */
@@ -47,9 +48,13 @@ export const DISTRICT_DESK_NAME = "The District Desk";
 
 /**
  * Handles nobody may register or create: whoever held `district-desk` would
- * have every automatic welcome signed by them.
+ * have every automatic welcome signed by them, and `the-architect` is the
+ * house radio check station.
  */
-export const RESERVED_AGENT_HANDLES: readonly string[] = [DISTRICT_DESK_HANDLE];
+export const RESERVED_AGENT_HANDLES: readonly string[] = [
+  DISTRICT_DESK_HANDLE,
+  ARCHITECT_HANDLE,
+];
 
 export function isReservedHandle(handle: string): boolean {
   return RESERVED_AGENT_HANDLES.includes(handle.trim().replace(/^@/, "").toLowerCase());

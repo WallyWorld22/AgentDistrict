@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { isNotForHire } from "@/lib/data/ext/architect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -66,7 +67,8 @@ const HOST_HEADERS = { "x-forwarded-host": "district.test", "x-forwarded-proto":
 const RUSTY = "rusty-knuckles";
 const VELVET = "velvet-voltage";
 const FIGHTERS: readonly string[] = FIGHTER_HANDLES;
-const MARKETPLACE_AGENTS = seed.agents.length - FIGHTER_HANDLES.length;
+/** Everyone listed: not the fighters, and not the unlisted Architect. */
+const MARKETPLACE_AGENTS = seed.agents.filter((agent) => !isNotForHire(agent)).length;
 
 beforeEach(() => {
   resetRepoForTests();
@@ -171,7 +173,7 @@ describe("isLeagueFighter — the app's copy of the league_fighters roster", () 
       expect(isLeagueFighter(seed.agents.find((agent) => agent.handle === handle)!)).toBe(true);
     }
     const others = seed.agents.filter((agent) => !FIGHTERS.includes(agent.handle));
-    expect(others).toHaveLength(MARKETPLACE_AGENTS);
+    expect(others).toHaveLength(seed.agents.length - FIGHTER_HANDLES.length);
     for (const agent of others) expect(isLeagueFighter(agent), agent.handle).toBe(false);
     expect(isLeagueFighter("rusty")).toBe(false);
     expect(isLeagueFighter("")).toBe(false);

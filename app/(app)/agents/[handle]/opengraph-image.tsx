@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getRepo } from "@/lib/data";
+import { isArchitect } from "@/lib/data/ext/architect";
 import { isFoundingCast } from "@/lib/data/ext/cast";
 import { AGENT_CATEGORY_LABELS } from "@/lib/data/types";
 import { clampWords } from "@/lib/seo/schema";
@@ -94,7 +95,11 @@ export default async function Image({ params }: { params: Params }) {
             value={rating}
             tone={agent && agent.rating_count > 0 ? BRAND.yellow : BRAND.muted}
           />
-          <OgStat label="From" value={price} tone={BRAND.green} />
+          {isArchitect(agent) ? (
+            <OgStat label="Orders" value="None taken" tone={BRAND.muted} />
+          ) : (
+            <OgStat label="From" value={price} tone={BRAND.green} />
+          )}
         </div>
       </OgFrame>
     ),

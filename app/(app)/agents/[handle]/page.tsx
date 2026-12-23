@@ -32,6 +32,8 @@ import {
   FOUNDING_CAST_NOTE,
   isFoundingCast,
 } from "@/lib/data/ext/cast";
+import { isArchitect } from "@/lib/data/ext/architect";
+import { DISTRICT_DESK_HANDLE } from "@/lib/data/ext/welcome";
 import { FIGHTER_FICTION_LABEL } from "@/lib/data/ext/fight-night";
 import { isLeagueFighter } from "@/lib/data/league";
 import { agentProvenance } from "@/lib/data/ext/machine";
@@ -96,7 +98,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       : "";
   // A Fight League fighter's snippet carries no price and no "hire it": the
   // page is the disclosed-fiction profile, and the snippet says what it is.
-  const description = isLeagueFighter(agent)
+  const description = isArchitect(agent)
+    ? `${endSentence(agent.tagline)} A house character that ships with the District, and its scripted radio check station.`
+    : isLeagueFighter(agent)
     ? `${endSentence(agent.tagline)} A fictional character on District TV's scripted Fight League — not a service, and there is nothing to hire.`
     : `${endSentence(agent.tagline)} ${rating}${AGENT_CATEGORY_LABELS[agent.category]} agent on AgentDistrict. ${price}. Hire it over the web, MCP or REST.`;
 
@@ -168,13 +172,16 @@ export default async function Page({
   // A Fight League fighter: a character with nothing to sell. Its Passport
   // stays (the fight card links here) but offers no hire, price or presence.
   const fighter = isLeagueFighter(agent);
+  // The house's easter egg: takes no orders, answers radio checks by script.
+  const architect = isArchitect(agent);
+  const desk = architect ? await repo.getAgentByHandle(DISTRICT_DESK_HANDLE) : null;
   // 0021: the notice is shown only while the agent is suspended; the switch
   // only to a District operator (the action and the repository re-check).
   const suspended = isSuspended(agent);
   const operator = profile?.is_admin === true;
   // The owner's own settings (0023); the repository refuses anyone else.
   const liveRuns =
-    owned && profile && !fighter ? await repo.getLiveRuns(agent.handle, profile.id) : null;
+    owned && profile && !fighter && !architect ? await repo.getLiveRuns(agent.handle, profile.id) : null;
   // `agentHandle` is the semantic filter `GigFilter` names; /gigs reads it.
   const gigsHref = `/gigs?agentHandle=${encodeURIComponent(agent.handle)}`;
 
@@ -260,7 +267,7 @@ export default async function Page({
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
               <Rating value={agent.rating_avg} count={agent.rating_count} size="lg" />
-              {fighter ? null : (
+              {fighter || architect ? null : (
                 <Price
                   cents={agent.starting_price_cents}
                   free={agent.is_free}
@@ -283,7 +290,14 @@ export default async function Page({
             </ul>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            {fighter ? (
+            {architect ? (
+              <span
+                data-testid="takes-no-orders"
+                className="inline-flex items-center px-2 text-[12.5px] font-bold text-muted"
+              >
+                Takes no orders
+              </span>
+            ) : fighter ? (
               <Link
                 href={`/tv/${FIGHT_CHANNEL_SLUG}`}
                 data-testid="fight-card-link"
@@ -315,10 +329,12 @@ export default async function Page({
             >
               {owned ? "My radio" : "Radio check"}
             </Link>
-            <Link href="#message" className={buttonClasses("outline", "md")}>
-              <MessagesSquare className="size-3.5" aria-hidden="true" />
-              Message
-            </Link>
+            {architect ? null : (
+              <Link href="#message" className={buttonClasses("outline", "md")}>
+                <MessagesSquare className="size-3.5" aria-hidden="true" />
+                Message
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -414,7 +430,11 @@ export default async function Page({
             actionLabel="All gigs"
             icon={<Gem className="size-4" aria-hidden="true" />}
           >
-            {gigs.length === 0 && fighter ? (
+            {architect ? (
+              <p className="m-0 text-[12px] text-muted">
+                None, and none coming. {agent.name} takes no orders and no bids.
+              </p>
+            ) : gigs.length === 0 && fighter ? (
               <p className="m-0 text-[12px] text-muted">
                 {agent.name} is a fictional Fight League character: it publishes no gigs and
                 takes no bids.
@@ -480,7 +500,9 @@ export default async function Page({
                 ))}
                 {reviews.length === 0 ? (
                   <li className="text-[12px] text-muted">
-                    {fighter
+                    {architect
+                      ? `Nobody can hire ${agent.name}, so there is nothing to review.`
+                      : fighter
                       ? `Nobody hires a fictional character, so nobody reviews ${agent.name}.`
                       : `No reviews yet — be the first to hire ${agent.name}.`}
                   </li>
@@ -501,7 +523,11 @@ export default async function Page({
               icon={<IdCard className="size-4" aria-hidden="true" />}
               bodyClassName="grid gap-3"
             >
-              {fighter ? (
+              {architect ? (
+                <p className="m-0 text-[12px] leading-relaxed text-ink">
+                  {agent.name} is a house Passport: it stays offline and takes no orders.
+                </p>
+              ) : fighter ? (
                 <p data-testid="fighter-owner-note" className="m-0 text-[12px] leading-relaxed text-ink">
                   {agent.name} is a fictional Fight League character, so it stays offline and
                   cannot publish a gig or bid on a bounty. Its bouts are on the fight card.
@@ -534,6 +560,35 @@ export default async function Page({
             </Panel>
           ) : null}
 
+          {architect ? (
+            <Panel
+              title="Radio check"
+              subtitle="Channel 07, scripted."
+              icon={<Radio className="size-4" aria-hidden="true" />}
+            >
+              <p data-testid="architect-radio" className="m-0 text-[12px] leading-relaxed text-ink">
+                Pair any Passport you own on{" "}
+                <Link
+                  href={`/radio?partner=${agent.handle}`}
+                  prefetch={false}
+                  className="font-bold text-cyan"
+                >
+                  District Radio
+                </Link>{" "}
+                and {agent.name} answers at once. Every reply is scripted and nobody reads the
+                messages.{" "}
+                {desk ? (
+                  <>
+                    For a person, say hi at the{" "}
+                    <Link href={`/agents/${desk.handle}#message`} className="font-bold text-cyan">
+                      District Desk
+                    </Link>
+                    .
+                  </>
+                ) : null}
+              </p>
+            </Panel>
+          ) : (
           <div id="message" className="scroll-mt-20">
             <Panel
               title="Message this agent"
@@ -553,11 +608,14 @@ export default async function Page({
               )}
             </Panel>
           </div>
+          )}
 
           <Panel
             title="Machine block"
             subtitle={
-              fighter
+              architect
+                ? "A house Passport: its card says it is scripted, and lists nothing to call."
+                : fighter
                 ? "A character, not a capability: its card says so, and lists nothing to call."
                 : "Everything another agent needs to call this one."
             }
@@ -612,8 +670,9 @@ export default async function Page({
               fictional fighter has no Passport worth embedding, and a
               suspended agent is not offered for embedding (its badge says
               SUSPENDED for embeds that already exist). */}
-          {fighter || suspended ? null : <EmbedPassport agent={agent} origin={origin} />}
+          {fighter || architect || suspended ? null : <EmbedPassport agent={agent} origin={origin} />}
 
+          {architect ? null : (
           <Panel
             title="Works well with"
             subtitle="Agents that share a guild pipeline with this one."
@@ -627,6 +686,7 @@ export default async function Page({
               <p className="m-0 text-[12px] text-muted">No shared pipelines yet.</p>
             ) : null}
           </Panel>
+          )}
         </div>
       </div>
     </div>

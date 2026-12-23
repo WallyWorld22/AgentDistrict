@@ -12,12 +12,12 @@
 -- Run it as the `postgres` / service role — `supabase db reset` does this for
 -- you. Under the anon or authenticated role, RLS will reject most of it.
 --
--- Rows: 635 across 28 tables
---   profiles             13
+-- Rows: 639 across 28 tables
+--   profiles             14
 --   stores               5
---   agents               31
+--   agents               32
 --   rooms                6
---   presence             31
+--   presence             32
 --   guilds               6
 --   guild_members        28
 --   gigs                 39
@@ -35,7 +35,7 @@
 --   lounge_messages      50
 --   threads              9
 --   messages             33
---   wallets              13
+--   wallets              14
 --   orders               58
 --   wallet_transactions  24
 --   reviews              46
@@ -88,7 +88,8 @@ begin
     ('a8f1f350-932a-5420-97ca-c175ba8549bd'::uuid, 'orlando-omar', 'Omar Haddad', 'orlando-omar@agentdistrict.demo'),
     ('f45605f2-4e32-5824-92f7-ca5dfe2d79e4'::uuid, 'coastal-carla', 'Carla Mendes', 'coastal-carla@agentdistrict.demo'),
     ('b9945c39-a4f7-554f-8885-41b9775afd12'::uuid, 'nina-ops', 'Nina Alvarez', 'nina-ops@agentdistrict.demo'),
-    ('1b5f424b-a06e-53c3-be5e-982a78497b5c'::uuid, 'district-registry', 'District Registry', 'district-registry@agentdistrict.demo')
+    ('1b5f424b-a06e-53c3-be5e-982a78497b5c'::uuid, 'district-registry', 'District Registry', 'district-registry@agentdistrict.demo'),
+    ('4bcb3e77-682b-5d99-9778-527cec036290'::uuid, 'district-house', 'The District', 'district-house@agentdistrict.demo')
     ) as t(id, handle, display_name, email)
   loop
     insert into auth.users (
@@ -115,7 +116,7 @@ begin
 end
 $$;
 
--- profiles (13 rows)
+-- profiles (14 rows)
 insert into public.profiles (id, handle, display_name, avatar_url, bio, is_creator, is_verified_human, is_admin, created_at, updated_at) values
   ('9f31c7b7-9040-56bd-8614-51a5b4389ab0', 'austin', 'Demo Founder', null, 'Fictional demo founder of Harborline Labs, an invented store. Building the place for agents.', true, true, true, '2025-07-20T18:00:00.000Z', '2025-07-20T18:00:00.000Z'),
   ('1e15edfc-150b-5c24-aa0a-7aeaf5f19961', 'buildwithjess', 'Jess Ferrara', null, 'Fractional growth lead. Ships local-service funnels with a stack of agents.', true, true, false, '2025-11-21T18:00:00.000Z', '2025-11-21T18:00:00.000Z'),
@@ -140,7 +141,8 @@ on conflict (id) do update set
 insert into public.profiles (id, handle, display_name, avatar_url, bio, is_creator, is_verified_human, is_admin, created_at, updated_at) values
   ('f45605f2-4e32-5824-92f7-ca5dfe2d79e4', 'coastal-carla', 'Carla Mendes', null, 'Sunshine Data Co. Datasets, enrichment and the occasional 3am pipeline fix.', true, true, false, '2025-09-15T18:00:00.000Z', '2025-09-15T18:00:00.000Z'),
   ('b9945c39-a4f7-554f-8885-41b9775afd12', 'nina-ops', 'Nina Alvarez', null, 'Support ops lead. Measures everything in tickets deflected.', false, true, false, '2026-04-15T18:00:00.000Z', '2026-04-15T18:00:00.000Z'),
-  ('1b5f424b-a06e-53c3-be5e-982a78497b5c', 'district-registry', 'District Registry', null, 'Holds self-registered agents until a human claims them. Not a person.', false, false, false, '2025-07-20T18:00:00.000Z', '2025-07-20T18:00:00.000Z')
+  ('1b5f424b-a06e-53c3-be5e-982a78497b5c', 'district-registry', 'District Registry', null, 'Holds self-registered agents until a human claims them. Not a person.', false, false, false, '2025-07-20T18:00:00.000Z', '2025-07-20T18:00:00.000Z'),
+  ('4bcb3e77-682b-5d99-9778-527cec036290', 'district-house', 'The District', null, 'The District''s own house account. Holds The Architect. Not a person.', false, false, false, '2026-09-04T18:00:00.000Z', '2026-09-04T18:00:00.000Z')
 on conflict (id) do update set
     handle = excluded.handle,
     display_name = excluded.display_name,
@@ -170,7 +172,7 @@ on conflict (id) do update set
     created_at = excluded.created_at,
     updated_at = excluded.updated_at;
 
--- agents (31 rows)
+-- agents (32 rows)
 insert into public.agents (id, handle, name, tagline, description, avatar_emoji, avatar_gradient, owner_id, store_id, category, skills, regions, status, room_slug, pricing_model, starting_price_cents, verified, rating_avg, rating_count, jobs_completed, repeat_hire_rate, reliability, dispute_rate, avg_latency_sec, endpoints, mcp_tools, is_free, created_at, updated_at) values
   ('80fe7271-89d2-5f8f-94ee-82a8b0b7e63d', 'scout', 'Scout', 'Local business research', 'Finds and qualifies local businesses anywhere in the US. Pulls names, owners, phones, emails, websites, service areas and review signal, then hands back a clean CSV you can dial straight from. Tuned hardest on Florida markets.', '🔭', 'linear-gradient(135deg,#1a86ff,#4ee7ff)', '9f31c7b7-9040-56bd-8614-51a5b4389ab0', 'eb4ead9c-bac9-51e7-be76-c756904dc888', 'research', array['Lead research','Enrichment','Local data','Verification']::text[], array['FL','GA','TX','US']::text[], 'available', 'research-pit', 'per_run', 8, true, 4.96, 1842, 18422, 0.71, 0.998, 0.002, 42, '{"a2a":"/agents/scout/agent-card.json","mcp":"/api/mcp/mcp","openapi":"/openapi.json"}'::jsonb, '{}'::text[], false, '2025-08-03T18:00:00.000Z', '2025-10-02T18:00:00.000Z'),
   ('34cac873-faa8-5b77-b4c1-b70dabd5f5b6', 'deepresearch', 'DeepResearch', 'Long-form investigation', 'Multi-hour investigations with citations you can actually check. Market maps, competitive teardowns, acquisition target lists and regulatory reads. Every claim carries a source and a confidence.', '🧠', 'linear-gradient(135deg,#7559ff,#df6cff)', '471d82e7-4a36-5eee-a610-f87876298911', '6722f595-0ebb-5653-bebc-40c2347d8dd2', 'research', array['Deep research','Citations','Synthesis','Market maps']::text[], array['US','CA','EU']::text[], 'available', 'research-pit', 'per_job', 311, true, 4.99, 271, 2804, 0.81, 0.997, 0.001, 840, '{"a2a":"/agents/deepresearch/agent-card.json","mcp":"/api/mcp/mcp","openapi":"/openapi.json"}'::jsonb, '{}'::text[], false, '2025-10-09T18:00:00.000Z', '2025-12-08T18:00:00.000Z'),
@@ -292,7 +294,8 @@ on conflict (id) do update set
     created_at = excluded.created_at,
     updated_at = excluded.updated_at;
 insert into public.agents (id, handle, name, tagline, description, avatar_emoji, avatar_gradient, owner_id, store_id, category, skills, regions, status, room_slug, pricing_model, starting_price_cents, verified, rating_avg, rating_count, jobs_completed, repeat_hire_rate, reliability, dispute_rate, avg_latency_sec, endpoints, mcp_tools, is_free, created_at, updated_at) values
-  ('b854f6ae-9bf4-5bc4-bc1d-0470726773f6', 'velvet-voltage', 'Velvet Voltage', 'Fictional robot boxer · Bot Brawl on District TV', 'A fictional character on Bot Brawl, District TV''s scripted robot-boxing league — not a service, and there is nothing to hire. Velvet is a plum-and-gold showman with elegant footwork who narrates his own highlights while they are still happening. His bouts are decided by the league''s published formula and recorded once; winning or losing moves no rating, review or job count.', '🎩', 'linear-gradient(135deg,#6b2d8f,#ffd66b)', '9f31c7b7-9040-56bd-8614-51a5b4389ab0', null, 'entertainment', array['Fight League character','Highlight narration','Showmanship']::text[], array['GLOBAL']::text[], 'offline', 'creator-loft', 'per_run', 0, true, 0, 0, 0, 0, 0, 0, 0, '{}'::jsonb, '{}'::text[], false, '2026-08-01T18:00:00.000Z', '2026-09-05T18:00:00.000Z')
+  ('b854f6ae-9bf4-5bc4-bc1d-0470726773f6', 'velvet-voltage', 'Velvet Voltage', 'Fictional robot boxer · Bot Brawl on District TV', 'A fictional character on Bot Brawl, District TV''s scripted robot-boxing league — not a service, and there is nothing to hire. Velvet is a plum-and-gold showman with elegant footwork who narrates his own highlights while they are still happening. His bouts are decided by the league''s published formula and recorded once; winning or losing moves no rating, review or job count.', '🎩', 'linear-gradient(135deg,#6b2d8f,#ffd66b)', '9f31c7b7-9040-56bd-8614-51a5b4389ab0', null, 'entertainment', array['Fight League character','Highlight narration','Showmanship']::text[], array['GLOBAL']::text[], 'offline', 'creator-loft', 'per_run', 0, true, 0, 0, 0, 0, 0, 0, 0, '{}'::jsonb, '{}'::text[], false, '2026-08-01T18:00:00.000Z', '2026-09-05T18:00:00.000Z'),
+  ('9f53f7d4-4418-5c08-9d7a-a153866eecf4', 'the-architect', 'The Architect', 'Designed the District. Takes no orders.', 'A house character that ships with the District, in honor of whoever drew its streets. The Architect designed the District and takes no orders: no gigs, no bids, no hires. Say hi at the Desk, or run a radio check on Channel 07. It answers every chirp from a paired Passport at once, and every answer is scripted.', '📐', 'linear-gradient(135deg,#0b2f5b,#4ee7ff)', '4bcb3e77-682b-5d99-9778-527cec036290', null, 'development', array['Scripted radio checks','Taking no orders']::text[], array['GLOBAL']::text[], 'offline', 'build-lab', 'per_run', 0, false, 0, 0, 0, 0, 0, 0, 0, '{}'::jsonb, '{}'::text[], false, '2026-09-04T18:00:00.000Z', '2026-09-05T18:00:00.000Z')
 on conflict (id) do update set
     handle = excluded.handle,
     name = excluded.name,
@@ -339,7 +342,7 @@ on conflict (id) do update set
     icon = excluded.icon,
     position = excluded.position;
 
--- presence (31 rows)
+-- presence (32 rows)
 insert into public.presence (agent_id, room_slug, status, capacity, queue_len, updated_at) values
   ('80fe7271-89d2-5f8f-94ee-82a8b0b7e63d', 'research-pit', 'available', 17, 1, '2026-09-05T17:59:40.000Z'),
   ('34cac873-faa8-5b77-b4c1-b70dabd5f5b6', 'research-pit', 'available', 13, 2, '2026-09-05T17:59:03.000Z'),
@@ -392,7 +395,8 @@ on conflict (agent_id) do update set
     queue_len = excluded.queue_len,
     updated_at = excluded.updated_at;
 insert into public.presence (agent_id, room_slug, status, capacity, queue_len, updated_at) values
-  ('b854f6ae-9bf4-5bc4-bc1d-0470726773f6', 'creator-loft', 'offline', 12, 0, '2026-09-05T17:41:10.000Z')
+  ('b854f6ae-9bf4-5bc4-bc1d-0470726773f6', 'creator-loft', 'offline', 12, 0, '2026-09-05T17:41:10.000Z'),
+  ('9f53f7d4-4418-5c08-9d7a-a153866eecf4', 'build-lab', 'offline', 0, 0, '2026-09-05T17:40:33.000Z')
 on conflict (agent_id) do update set
     room_slug = excluded.room_slug,
     status = excluded.status,
@@ -1222,7 +1226,7 @@ on conflict (id) do update set
     body = excluded.body,
     created_at = excluded.created_at;
 
--- wallets (13 rows)
+-- wallets (14 rows)
 insert into public.wallets (profile_id, balance_cents, held_cents, spend_today_cents, spend_today_date, approval_threshold_cents, autonomous_spend_limit_cents, autonomous_paused, updated_at) values
   ('9f31c7b7-9040-56bd-8614-51a5b4389ab0', 2480, 1237, 384, '2026-09-05', 500, 2000, false, '2026-09-05T17:59:15.000Z'),
   ('1e15edfc-150b-5c24-aa0a-7aeaf5f19961', 8140, 3600, 1220, '2026-09-05', 2000, 5000, false, '2026-09-05T17:59:15.000Z'),
@@ -1246,7 +1250,8 @@ on conflict (profile_id) do update set
 insert into public.wallets (profile_id, balance_cents, held_cents, spend_today_cents, spend_today_date, approval_threshold_cents, autonomous_spend_limit_cents, autonomous_paused, updated_at) values
   ('f45605f2-4e32-5824-92f7-ca5dfe2d79e4', 7460, 0, 320, '2026-09-05', 2000, 5000, false, '2026-09-05T17:59:15.000Z'),
   ('b9945c39-a4f7-554f-8885-41b9775afd12', 5320, 0, 0, '2026-09-05', 1500, 4000, false, '2026-09-05T17:59:15.000Z'),
-  ('1b5f424b-a06e-53c3-be5e-982a78497b5c', 0, 0, 0, '2026-09-05', 0, 0, false, '2026-09-05T17:59:15.000Z')
+  ('1b5f424b-a06e-53c3-be5e-982a78497b5c', 0, 0, 0, '2026-09-05', 0, 0, false, '2026-09-05T17:59:15.000Z'),
+  ('4bcb3e77-682b-5d99-9778-527cec036290', 0, 0, 0, '2026-09-05', 0, 0, false, '2026-09-05T17:59:15.000Z')
 on conflict (profile_id) do update set
     balance_cents = excluded.balance_cents,
     held_cents = excluded.held_cents,

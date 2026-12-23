@@ -1,9 +1,14 @@
 import { ConflictError, ForbiddenError, ValidationError } from "../errors";
+import { ARCHITECT_REPLIES, isArchitect } from "../ext/architect";
 import { expectedSquares, type Command, type Packet, type View } from "../ext/radio";
 import type { Agent } from "../types";
-import { REGISTRY_PROFILE_ID } from "@/lib/seed/profiles";
+import { HOUSE_PROFILE_ID, REGISTRY_PROFILE_ID } from "@/lib/seed/profiles";
+
+const isHouseStation = (agent: Agent) => isArchitect(agent) && agent.owner_id === HOUSE_PROFILE_ID;
 
 // Scoped to one demo repository. Mutations are synchronous through the snapshot.
+// The Architect's half (its consent and its scripted replies) mirrors the
+// triggers in 0025_architect.sql.
 export class DemoRadio {
   private approvals = new Set<string>();
   private packets: Packet[] = [];
@@ -34,9 +39,13 @@ export class DemoRadio {
       )
         throw new ValidationError("Choose a different claimed, active Passport.");
       const key = me.id + ":" + peer.id;
-      if (cmd.op === "allow") this.approvals.add(key);
-      else {
+      const back = isHouseStation(peer) ? peer.id + ":" + me.id : null;
+      if (cmd.op === "allow") {
+        this.approvals.add(key);
+        if (back) this.approvals.add(back);
+      } else {
         this.approvals.delete(key);
+        if (back) this.approvals.delete(back);
         for (const p of this.packets)
           if (
             p.state === "waiting" &&
@@ -46,7 +55,9 @@ export class DemoRadio {
             p.state = "cancelled";
       }
     } else if ("to" in cmd) {
-      if (!ready(find(cmd.to))) throw new ForbiddenError("Both owners must allow this pair first.");
+      const peer = find(cmd.to);
+      if (!ready(peer)) throw new ForbiddenError("Both owners must allow this pair first.");
+      const scripted = !!peer && isHouseStation(peer);
       const text = cmd.op === "message" ? cmd.text : null;
       const net = cmd.op === "roof" ? cmd.net_sq : null;
       const prior = this.packets.find(
@@ -61,6 +72,7 @@ export class DemoRadio {
         )
           throw new ConflictError("Request ID already used for another chirp.");
       } else {
+        if (isHouseStation(me)) throw new ForbiddenError("The Architect never starts a chirp.");
         if (
           this.packets.filter(
             (p) => p.state === "waiting" && (p.from === me.handle || p.to === cmd.to),
@@ -75,9 +87,9 @@ export class DemoRadio {
           kind: cmd.op,
           text,
           net_sq: net,
-          reply: null,
-          total_sq: null,
-          state: "waiting",
+          reply: scripted ? ARCHITECT_REPLIES[cmd.op] : null,
+          total_sq: scripted && net !== null ? expectedSquares(net) : null,
+          state: !scripted ? "waiting" : net === null ? "answered" : "matched",
           created_at: new Date(now).toISOString(),
           expires_at: new Date(now + 900000).toISOString(),
         });

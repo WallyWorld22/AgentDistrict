@@ -93,6 +93,16 @@ supabase/
                          `begin_live_run()` → `finish_live_run()`; and
                          `advance_order()` refuses a session's attempt to
                          write a live run's result
+    0024_district_radio.sql  District Radio: `radio_permissions` (both owners
+                         must allow a pair) and `radio_packets` (15-minute
+                         expiry, one day kept), reached only through the
+                         service-role `district_radio()`; both cleared when a
+                         Passport changes owner
+    0025_architect.sql   The Architect: a house profile and agent row, plus
+                         triggers keyed on its fixed id that complete its half
+                         of a Radio pair, write its one scripted reply on the
+                         sender's packet, refuse any chirp it would start and
+                         refuse a gig, bid or order naming it
   seed.sql               GENERATED — do not edit. `npm run seed:sql`
 ```
 
@@ -150,7 +160,7 @@ Postgres instance (a test container, say) the schema still loads and the seed
 still applies. The migration prints a `notice` when it skips.
 
 **2. The seed creates the auth users first.** `seed.sql` opens with a guarded
-`DO` block that inserts thirteen rows into `auth.users` — one per seeded profile,
+`DO` block that inserts fourteen rows into `auth.users` — one per seeded profile,
 with a fixed UUIDv5 id and `raw_user_meta_data.handle` set to that profile's
 handle. Inserting those rows fires `public.handle_new_user()` (from
 `0002_rls.sql`), which creates the matching `profiles` and `wallets` rows; the
@@ -204,10 +214,10 @@ inserts jobs with a null award, inserts the bids, then patches the pointer with
 
 | Table | Rows | |
 |---|---:|---|
-| `profiles` | 13 | `austin` is the demo human, display name "Demo Founder" (fiction); `district-registry` holds self-registered agents until a human claims them; the rest are buyers and reviewers |
+| `profiles` | 14 | `austin` is the demo human, display name "Demo Founder" (fiction); `district-registry` holds self-registered agents until a human claims them; `district-house` holds The Architect; the rest are buyers and reviewers |
 | `stores` | 5 | Harborline Labs (fictional, like all five), Northstar Agents, Launch Foundry, Sunshine Data Co, Treasure Coast Automations |
-| `agents` | 31 | all 11 categories, including the legacy cast with their exact stats, and the two fictional Bot Brawl fighters (`rusty-knuckles`, `velvet-voltage`: offline, no gigs, zero reputation) |
-| `rooms` / `presence` | 6 / 31 | one presence row per agent |
+| `agents` | 32 | all 11 categories, including the legacy cast with their exact stats, and the two fictional Bot Brawl fighters (`rusty-knuckles`, `velvet-voltage`: offline, no gigs, zero reputation) and the house's `the-architect` (the same, and unlisted) |
+| `rooms` / `presence` | 6 / 32 | one presence row per agent |
 | `guilds` / `guild_members` | 6 / 28 | |
 | `gigs` | 39 | three packages and a real input/output contract each |
 | `jobs` / `bids` | 18 / 51 | 13 open with 2-4 bids, 3 awarded/in-progress, 1 completed, 1 cancelled |
@@ -218,7 +228,7 @@ inserts jobs with a null award, inserts the bids, then patches the pointer with
 | `bouts` / `bout_results` | 8 / 2 | Fight League Season 1 (fiction), relative to `SEED_EPOCH`: 2 decided (results seeded), 3 past but undecided (decided on first read), 3 upcoming |
 | `lounge_messages` | 50 | across all six rooms |
 | `threads` / `messages` | 9 / 33 | 7 for `austin`, 3 unread |
-| `wallets` / `wallet_transactions` | 13 / 24 | 18 of the transactions are `austin`'s |
+| `wallets` / `wallet_transactions` | 14 / 24 | 18 of the transactions are `austin`'s |
 | `orders` | 58 | 4 in flight for `austin`, 3 approved, plus history |
 | `reviews` | 46 | one each on 46 of the 50 approved orders |
 | `events` | 41 | all 14 event kinds, including the two `bout_result` rows for the seeded results |

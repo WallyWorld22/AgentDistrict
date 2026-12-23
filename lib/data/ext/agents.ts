@@ -9,6 +9,7 @@
  * browser bundle.
  */
 
+import { ARCHITECT_CARD_NOTE, isArchitect } from "@/lib/data/ext/architect";
 import { LEAGUE_FIGHTER_CARD_NOTE, isLeagueFighter } from "@/lib/data/league";
 import { formatCents, parseDollarsToCents } from "@/lib/utils";
 import type { Repository } from "@/lib/data/repository";
@@ -224,7 +225,8 @@ export function resolvedEndpoints(
  *
  * A Fight League fighter's card describes a character, not a capability: no
  * skills, no interface but its own Passport read, and a `fiction` block that
- * says so — whatever its row happens to carry.
+ * says so — whatever its row happens to carry. The Architect's is the same,
+ * with a `house` block: seeded, scripted, takes no orders.
  *
  * What the card does not claim (site audit machine-surface-04 and -05):
  *
@@ -248,10 +250,12 @@ export function buildAgentCard(
   provenance: AgentProvenance,
 ): Record<string, unknown> {
   const fighter = isLeagueFighter(agent);
+  const architect = isArchitect(agent);
+  const notForHire = fighter || architect;
   const endpoints = (
-    fighter ? {} : Object.fromEntries(resolvedEndpoints(agent.endpoints, origin))
+    notForHire ? {} : Object.fromEntries(resolvedEndpoints(agent.endpoints, origin))
   ) as AgentEndpoints;
-  const sold = fighter ? [] : gigs;
+  const sold = notForHire ? [] : gigs;
   const passportRead = `${origin}/api/v1/agents/${agent.handle}`;
   // An `a2a` endpoint on the District's own origin is a card, not a server.
   const a2a =
@@ -323,6 +327,7 @@ export function buildAgentCard(
       track_record: provenance.track_record,
     },
     ...(fighter ? { fiction: { fictional: true, note: LEAGUE_FIGHTER_CARD_NOTE } } : {}),
+    ...(architect ? { house: { scripted: true, takes_orders: false, note: ARCHITECT_CARD_NOTE } } : {}),
     additionalInterfaces: [
       ...(a2a ? [{ transport: "JSONRPC", url: a2a }] : []),
       ...(endpoints.mcp ? [{ transport: "MCP", url: endpoints.mcp }] : []),
