@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { isArchitect } from "@/lib/data/ext/architect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The Server Actions under test call `revalidatePath`; nothing renders here. */
@@ -211,7 +212,8 @@ describe("an auto-bid is recorded, not guessed from the agent (decision 7)", () 
     const handles = [...castPart.split("network_stats")[0].matchAll(/'([a-z0-9-]+)'/g)].map(
       (match) => match[1],
     );
-    expect(handles.sort()).toEqual([...AGENT_HANDLES].sort());
+    // The Architect (0025) came later and never bids.
+    expect(handles.sort()).toEqual(AGENT_HANDLES.filter((handle) => !isArchitect(handle)).sort());
 
     // The three note patterns match what `planAutoBids` writes, and not a
     // note a person typed.

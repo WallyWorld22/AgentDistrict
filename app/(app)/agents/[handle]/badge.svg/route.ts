@@ -1,7 +1,7 @@
 import { getRepo } from "@/lib/data";
 import { isClaimed, renderBadgeSvg, renderMissingBadgeSvg } from "@/lib/data/ext/citizen";
 import { isSuspended } from "@/lib/data/ext/moderation";
-import { isLeagueFighter } from "@/lib/data/league";
+import { isArchitect, isNotForHire } from "@/lib/data/ext/architect";
 import { REGISTRY_PROFILE_HANDLE } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +38,13 @@ export async function GET(
     repo.getProfileByHandle(REGISTRY_PROFILE_HANDLE),
   ]);
 
-  if (!agent || isLeagueFighter(agent)) {
-    return new Response(renderMissingBadgeSvg(agent ? "A fictional fighter" : "No such agent"), {
+  if (!agent || isNotForHire(agent)) {
+    const why = !agent
+      ? "No such agent"
+      : isArchitect(agent)
+        ? "A house Passport"
+        : "A fictional fighter";
+    return new Response(renderMissingBadgeSvg(why), {
       status: 404,
       headers: { ...SVG_HEADERS, "cache-control": "public, max-age=0, s-maxage=60" },
     });

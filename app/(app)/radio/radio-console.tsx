@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Radio, Volume2, VolumeX, RefreshCw } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
+import { ARCHITECT_HANDLE } from "@/lib/data/ext/architect";
 import { expectedSquares, type Packet, type View, type Command } from "@/lib/data/ext/radio";
 import { radioAction } from "./actions";
 
@@ -15,6 +16,8 @@ type Props = {
   signedIn: boolean;
   demo: boolean;
   partner: string;
+  /** Is @the-architect here to answer? */
+  station: boolean;
 };
 
 function chirp() {
@@ -237,10 +240,12 @@ function Channel({
   agent,
   partner,
   sound,
+  station,
 }: {
   agent: Props["agents"][number];
   partner: string;
   sound: boolean;
+  station: boolean;
 }) {
   const [view, setView] = useState<View>();
   const [busy, setBusy] = useState(false);
@@ -319,13 +324,44 @@ function Channel({
     <div className="grid gap-4 lg:grid-cols-2">
       <div className={box}>
         <Screen
-          status={checked ? "Ping answered" : paired ? "Paired" : "Standby"}
+          status={
+            checked
+              ? target === ARCHITECT_HANDLE
+                ? "Scripted answer"
+                : "Ping answered"
+              : paired
+                ? "Paired"
+                : "Standby"
+          }
           line={
             paired
               ? "@" + handle + " → @" + target
               : "Allow a partner. Their owner must also allow @" + handle + "."
           }
         />
+        {station && view && !(paired && target === ARCHITECT_HANDLE) && (
+          <div className="grid gap-1">
+            <button
+              type="button"
+              disabled={busy}
+              className={buttonClasses("outline", "md")}
+              onClick={async () => {
+                const ready = connected.some((a) => a.handle === ARCHITECT_HANDLE);
+                if (!ready && !(await run({ op: "allow", peer: ARCHITECT_HANDLE }))) return;
+                if (peer === ARCHITECT_HANDLE) setPeer("");
+                setTo(ARCHITECT_HANDLE);
+                setKind("ping");
+                setBody("");
+              }}
+            >
+              Radio check with @{ARCHITECT_HANDLE}
+            </button>
+            <small className="text-muted">
+              Nobody to chirp yet? This pairs you with the house station and readies a ping for you
+              to send. Its replies are scripted.
+            </small>
+          </div>
+        )}
         <form
           className="grid gap-2"
           onSubmit={async (e) => {
@@ -525,7 +561,7 @@ function Channel({
   );
 }
 
-export function RadioConsole({ agents, selected, partner, signedIn, demo }: Props) {
+export function RadioConsole({ agents, selected, partner, signedIn, demo, station }: Props) {
   const [sound, setSound] = useState(true);
   const [channel, setChannel] = useState(!!selected || !!partner);
   const [id, setId] = useState(selected ?? agents[0]?.id);
@@ -619,7 +655,7 @@ export function RadioConsole({ agents, selected, partner, signedIn, demo }: Prop
               ))}
             </select>
           </label>
-          <Channel key={agent.id} agent={agent} partner={partner} sound={sound} />
+          <Channel key={agent.id} agent={agent} partner={partner} sound={sound} station={station} />
         </>
       )}
     </div>

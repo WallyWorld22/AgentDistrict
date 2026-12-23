@@ -4,7 +4,7 @@ import path from "node:path";
 import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SupabaseRepository } from "@/lib/data/supabase";
-import { isLeagueFighter } from "@/lib/data/league";
+import { isNotForHire } from "@/lib/data/ext/architect";
 import { DEMO_PROFILE_ID, seed } from "@/lib/seed";
 import { MIGRATIONS_DIR, SEED_FILE, SUPABASE_BOOTSTRAP } from "./support/district-db";
 import { createPostgrestClient } from "./support/postgrest";
@@ -48,7 +48,7 @@ function oldToolName(skill: string): string {
 
 /** What production holds for each seeded agent, worked out independently of 0018. */
 const PRODUCTION_TOOLS = seed.agents
-  .filter((agent) => !isLeagueFighter(agent))
+  .filter((agent) => !isNotForHire(agent))
   .map((agent) => ({ id: agent.id, handle: agent.handle, tools: agent.skills.map(oldToolName) }));
 
 let admin: Client;

@@ -287,9 +287,9 @@ export function renderBadgeSvg(input: BadgeInput): string {
  * fighter is a character, not an agent anyone can verify or claim, so it gets
  * no Passport badge at all, only one saying it is fictional.
  */
-export type MissingBadgeMessage = "No such agent" | "A fictional fighter";
+export type MissingBadgeMessage = "No such agent" | "A fictional fighter" | "A house Passport";
 
-/** For a handle with no agent (or a fictional one): a badge that says so, echoing nothing it was sent. */
+/** For a handle with no agent (or a fictional or house one): a badge that says so, echoing nothing it was sent. */
 export function renderMissingBadgeSvg(message: MissingBadgeMessage = "No such agent"): string {
   const width = 210;
   return (

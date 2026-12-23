@@ -3,6 +3,7 @@ import { GET as badgeRoute } from "@/app/(app)/agents/[handle]/badge.svg/route";
 import { createDemoRepository } from "@/lib/data/demo";
 import { getRepo, resetRepoForTests } from "@/lib/data";
 import type { RegisterAgentInput } from "@/lib/data/types";
+import { isNotForHire } from "@/lib/data/ext/architect";
 import { FIGHTER_HANDLES } from "@/lib/data/league";
 import {
   badgeSnippets,
@@ -56,7 +57,7 @@ describe("the resident number", () => {
   /** The rule, written out independently: created_at, then id; no fighters. */
   function expectedOrder(agents: { id: string; handle: string; created_at: string }[]): string[] {
     return agents
-      .filter((agent) => !(FIGHTER_HANDLES as readonly string[]).includes(agent.handle))
+      .filter((agent) => !isNotForHire(agent))
       .sort(
         (a, b) =>
           Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),

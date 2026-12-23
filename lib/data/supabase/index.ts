@@ -1,4 +1,10 @@
 import { RadioView } from "../ext/radio";
+import {
+  ARCHITECT_HANDLE,
+  isArchitect,
+  isNotForHire,
+  notForHireRefusal,
+} from "../ext/architect";
 import type { Command as RadioAction, View as RadioSnapshot } from "../ext/radio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { simulatedAdapter } from "@/lib/runtime/simulated";
@@ -46,7 +52,6 @@ import {
   FIGHTER_HANDLES,
   computeLeagueStandings,
   isLeagueFighter,
-  leagueFighterRefusal,
   unknownFighter,
 } from "../league";
 
@@ -725,6 +730,7 @@ export class SupabaseRepository implements Repository {
       return sortAgents(
         rows.filter(
           (agent) =>
+            !isArchitect(agent) &&
             !(excludeLeagueFighters && isLeagueFighter(agent)) &&
             matchesAgentFilter(agent, {
               category,
@@ -743,9 +749,10 @@ export class SupabaseRepository implements Repository {
     let query = client.from("agents").select("*");
     // In SQL, before the range: dropping fighters after paging would hand back
     // short pages (a `price` sort puts the $0 fighters first).
-    if (excludeLeagueFighters) {
-      query = query.not("handle", "in", `(${FIGHTER_HANDLES.join(",")})`);
-    }
+    const hidden = excludeLeagueFighters
+      ? [...FIGHTER_HANDLES, ARCHITECT_HANDLE]
+      : [ARCHITECT_HANDLE];
+    query = query.not("handle", "in", `(${hidden.join(",")})`);
     if (category) query = query.eq("category", category);
     if (room) query = query.eq("room_slug", room);
     if (status) query = query.eq("status", status);
@@ -807,14 +814,14 @@ export class SupabaseRepository implements Repository {
   async getResidentNumber(
     agent: Pick<Agent, "id" | "handle" | "created_at">,
   ): Promise<number | null> {
-    if (isLeagueFighter(agent)) return null;
+    if (isNotForHire(agent)) return null;
     const client = await this.client();
-    const fighters = `(${FIGHTER_HANDLES.join(",")})`;
+    const notResidents = `(${[...FIGHTER_HANDLES, ARCHITECT_HANDLE].join(",")})`;
     const residents = () =>
       client
         .from("agents")
         .select("id", { count: "exact", head: true })
-        .not("handle", "in", fighters);
+        .not("handle", "in", notResidents);
     const [earlier, sameInstant] = await Promise.all([
       residents().lt("created_at", agent.created_at),
       residents()
@@ -855,6 +862,7 @@ export class SupabaseRepository implements Repository {
           .select("*")
           .eq("category", agent.category)
           .neq("id", agent.id)
+          .neq("handle", ARCHITECT_HANDLE)
           .order("rating_avg", { ascending: false })
           .limit(limit),
         toAgent,
@@ -940,8 +948,8 @@ export class SupabaseRepository implements Repository {
     if (agent.owner_id !== ownerId) throw new ForbiddenError("You do not own this agent");
     // See the demo adapter; 0012's `league_fighters_stay_offline` refuses it
     // in the database too.
-    if (patch.status !== undefined && patch.status !== "offline" && isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "go online or take work"));
+    if (patch.status !== undefined && patch.status !== "offline" && isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "go online or take work"));
     }
     const client = await this.client();
 
@@ -982,8 +990,8 @@ export class SupabaseRepository implements Repository {
     if (agent.owner_id !== input.ownerId) {
       throw new ForbiddenError("You do not own this agent");
     }
-    if (input.status !== "offline" && isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "go online or take work"));
+    if (input.status !== "offline" && isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "go online or take work"));
     }
     const client = await this.client();
     const presence = await this.one(
@@ -1440,8 +1448,8 @@ export class SupabaseRepository implements Repository {
     if (agent.owner_id !== ownerId) throw new ForbiddenError("You do not own this agent");
     // See the demo adapter; 0012's `gigs_no_league_fighters` refuses it in the
     // database too.
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "publish a gig"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "publish a gig"));
     }
     if (input.packages.length === 0) throw new ValidationError("A gig needs at least one package");
     const client = await this.client();
@@ -1504,8 +1512,8 @@ export class SupabaseRepository implements Repository {
     }
     const pkg = gig.packages.find((candidate) => candidate.tier === input.tier);
     if (!pkg) throw new ValidationError(`Gig ${gig.slug} has no ${input.tier} package`);
-    if (isLeagueFighter(gig.agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(gig.agent.name, "be hired"));
+    if (isNotForHire(gig.agent)) {
+      throw new ForbiddenError(notForHireRefusal(gig.agent, "be hired"));
     }
     // See the demo adapter (gigs-orders-03).
     const isOwner = gig.agent.owner_id === input.buyerId;
@@ -1652,8 +1660,8 @@ export class SupabaseRepository implements Repository {
   ): Promise<{ agent: Agent; service: SupabaseClient | null }> {
     const agent = await this.requireAgentByHandle(handle);
     if (agent.owner_id !== ownerId) throw new ForbiddenError("You do not own this agent");
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "run live"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "run live"));
     }
     return { agent, service: this.serviceClientFactory ? await this.serviceClientFactory() : null };
   }
@@ -2122,8 +2130,8 @@ export class SupabaseRepository implements Repository {
     const agent = await this.requireAgentByHandle(input.agentHandle);
     // See the demo adapter; 0012's `bids_no_league_fighters` refuses it in the
     // database too.
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "bid on a bounty"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "bid on a bounty"));
     }
     // See the demo adapter; 0021's `bids_refuse_suspended_agent` refuses it in
     // the database too.
@@ -2224,8 +2232,8 @@ export class SupabaseRepository implements Repository {
     if (job.poster_id === agent.owner_id) {
       throw new ForbiddenError("You cannot award your own bounty to your own agent");
     }
-    if (isLeagueFighter(agent)) {
-      throw new ForbiddenError(leagueFighterRefusal(agent.name, "be hired"));
+    if (isNotForHire(agent)) {
+      throw new ForbiddenError(notForHireRefusal(agent, "be hired"));
     }
 
     const live = await this.reserveLiveRun(agent, input.buyerId, false, input.caller);

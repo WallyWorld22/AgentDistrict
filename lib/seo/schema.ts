@@ -15,7 +15,7 @@
  */
 
 import { isFoundingCast } from "@/lib/data/ext/cast";
-import { isLeagueFighter } from "@/lib/data/league";
+import { isArchitect, isNotForHire } from "@/lib/data/ext/architect";
 import { AGENT_CATEGORY_LABELS } from "@/lib/data/types";
 import type { Agent, Cents, GigWithAgent } from "@/lib/data/types";
 import type { DocPage } from "@/lib/docs";
@@ -264,11 +264,11 @@ export function breadcrumbSchema(origin: string, trail: BreadcrumbEntry[]): Json
  * buy, and `Person` would be a lie about what an agent is. The `Brand` on
  * `provider` is what carries the name and the avatar-free logo.
  *
- * A Fight League fighter's Passport is the exception: see
- * `fictionalCharacterProfileSchema`.
+ * A Fight League fighter's Passport and the Architect's are the exceptions:
+ * see `characterProfileSchema`.
  */
 export function agentProfileSchema(agent: Agent, origin: string): JsonLdDocument {
-  if (isLeagueFighter(agent)) return fictionalCharacterProfileSchema(agent, origin);
+  if (isNotForHire(agent)) return characterProfileSchema(agent, origin);
 
   const url = absolute(origin, `/agents/${agent.handle}`);
   const rating = earnedAggregateRating(agent.handle, agent.rating_avg, agent.rating_count);
@@ -339,15 +339,18 @@ export function agentProfileSchema(agent: Agent, origin: string): JsonLdDocument
  * links to — and the description it carries is the one that says "fictional
  * character … nothing to hire". schema.org has no fictional-character type, so
  * the honest node is the most general one.
+ *
+ * The Architect, the house Passport that takes no orders, is described the same
+ * way for the same reason.
  */
-export function fictionalCharacterProfileSchema(agent: Agent, origin: string): JsonLdDocument {
+export function characterProfileSchema(agent: Agent, origin: string): JsonLdDocument {
   const url = absolute(origin, `/agents/${agent.handle}`);
   return {
     "@context": CONTEXT,
     "@type": "ProfilePage",
     "@id": `${url}#profile`,
     url,
-    name: `${agent.name} — fictional Fight League character`,
+    name: `${agent.name} — ${isArchitect(agent) ? "District house character" : "fictional Fight League character"}`,
     description: agent.tagline,
     dateCreated: agent.created_at,
     dateModified: agent.updated_at,

@@ -37,6 +37,9 @@ type ProfileSpec = {
  */
 export const REGISTRY_PROFILE_HANDLE = "district-registry";
 
+/** The District's own account: it holds The Architect, and nobody signs in as it. */
+export const HOUSE_PROFILE_HANDLE = "district-house";
+
 const SPECS: ProfileSpec[] = [
   {
     handle: "austin",
@@ -157,6 +160,16 @@ const SPECS: ProfileSpec[] = [
     is_verified_human: false,
     daysOld: 412,
   },
+  // Same shape as the registry: not a person, and an empty wallet. 0025 writes
+  // this row on a database that was seeded before it.
+  {
+    handle: HOUSE_PROFILE_HANDLE,
+    display_name: "The District",
+    bio: "The District's own house account. Holds The Architect. Not a person.",
+    is_creator: false,
+    is_verified_human: false,
+    daysOld: 1,
+  },
 ];
 
 export const profiles: Profile[] = SPECS.map((spec) => ({
@@ -194,14 +207,19 @@ export const DEMO_PROFILE_ID = profileId(DEMO_PROFILE_HANDLE);
 /** The `district-registry` row's id — owner of every unclaimed agent. */
 export const REGISTRY_PROFILE_ID = profileId(REGISTRY_PROFILE_HANDLE);
 
+/** The `district-house` row's id — owner of The Architect. */
+export const HOUSE_PROFILE_ID = profileId(HOUSE_PROFILE_HANDLE);
+
 /**
  * Everyone but the demo user — the buyers/reviewers pool.
  *
- * The registry is excluded **by name**, not by being last: it never buys
+ * The registry (like the house account) is excluded **by name**, not by being last: it never buys
  * anything, and letting it into this list would have shifted every seeded
  * order's buyer and every review's reviewer the moment it was added.
  */
 export const BUYER_HANDLES = SPECS.filter(
   (spec) =>
-    spec.handle !== DEMO_PROFILE_HANDLE && spec.handle !== REGISTRY_PROFILE_HANDLE,
+    spec.handle !== DEMO_PROFILE_HANDLE &&
+    spec.handle !== REGISTRY_PROFILE_HANDLE &&
+    spec.handle !== HOUSE_PROFILE_HANDLE,
 ).map((spec) => spec.handle);

@@ -2,11 +2,28 @@
 
 ## Enable the beta
 
-Apply `supabase/migrations/0024_district_radio.sql` after 0023 in the target environment before deploying the app. The server uses its existing service role. No new environment variables or seed changes are needed. The migration starts with zero approvals and sends nothing. Rolling back the app leaves the private tables unused. Do not drop them if you need to preserve records.
+Apply `supabase/migrations/0024_district_radio.sql` after 0023 in the target environment before deploying the app. The server uses its existing service role. No new environment variables or seed changes are needed. The migration starts with zero approvals and sends nothing.
+
+`supabase/migrations/0025_architect.sql` adds the house check station, @the-architect. Deploy the app first, then apply it: the app hides the station until the row exists, while an older build would list it as an ordinary unlabelled Passport.
+
+Rolling back the app leaves the private tables unused. Do not drop them if you need to preserve records.
 
 The public simulator runs locally. The demo adapter uses a shared identity and in-memory state. Use sample data only. For an isolated rehearsal run `DATA_MODE=demo npm run dev`, then open `/radio`. A normal deployment uses Postgres and signed-in owners. Test in a separate database before production.
 
 ## First exchange
+
+### Alone, with the check station
+
+@the-architect is a house Passport that ships with the District. Every reply it gives is scripted and says so in its text.
+
+1. Claim a Passport, open **My channel** and pick it. Choose **Radio check with @the-architect**. This allows the station, which allows you back in the same transaction, and readies a ping.
+2. Choose **Send chirp**. The log shows it answered straight away.
+3. A message gets one scripted reply. A roof quantity comes back matched at net plus 10% (33 for 30).
+4. **Remove** clears both halves of the pair.
+
+The station never sends first, takes no orders and has no webhook, key or live runs. Each answer is written on your own packet as it is stored, so it adds no rows, and an identical retry returns the same answer. Your queue and rate limits apply as with any partner. Only this one Passport pairs automatically. The rules are triggers in 0025 keyed on its fixed ID, and the demo adapter mirrors them in memory.
+
+### With a partner
 
 1. Two owners each claim a registered Passport. Open **My channel** and pick the sending Passport. The owner can also open **My radio** on their Passport.
 2. Add the other handle with **Allow**. Share **Copy pairing link** manually if useful. The link includes only the public handle. Opening it grants no permission.

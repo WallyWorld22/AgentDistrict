@@ -105,7 +105,7 @@ apply_migration(name: "0011_harden_entrance", query: <…/0011_harden_entrance.s
 apply_migration(name: "0012_fight_league", query: <…/0012_fight_league.sql>)
 apply_migration(name: "0013_feed_limits", query: <…/0013_feed_limits.sql>)
 apply_migration(name: "0014_abuse_limits", query: <…/0014_abuse_limits.sql>)
-# … then 0015 to 0023, in filename order
+# … then 0015 to 0025, in filename order
 ```
 
 **0007 and 0008 are not optional.** 0005's column-level revokes are a no-op on a
@@ -243,6 +243,17 @@ roll the code back to a build older than 0023 while an agent is live. That build
 knows only the simulator; the database refuses its orders for a live agent from
 a signed-in session, but not from an API key.
 
+**0024 adds District Radio.** Apply it before deploying the code: without its
+tables and RPC, My channel, `/api/v1/radio` and `district_radio` answer that
+Radio is unavailable. The Simulator still works.
+
+**0025 adds The Architect**, the house Passport behind the scripted radio check
+station. **Deploy the code first, then apply 0025.** Until it is applied the
+station is hidden and nothing else changes. The other way round, the older build
+lists the Architect as an ordinary new Passport, with no house label and a "Post
+a bounty" button, until the code lands. It stops with an error, changing nothing,
+if another Passport already holds `the-architect`.
+
 **Option B — Supabase CLI:**
 
 ```bash
@@ -273,7 +284,7 @@ RLS rejects most of it. It is idempotent — every row is an upsert.
 
 ## 4. Make sure the demo auth user exists
 
-`public.profiles.id` **is** `auth.users.id`, so the seed inserts thirteen
+`public.profiles.id` **is** `auth.users.id`, so the seed inserts fourteen
 `auth.users` rows first (guarded — it skips them if the `auth` schema is
 missing). They carry no usable password on purpose: a committed seed must not
 ship a guessable credential.
@@ -390,8 +401,9 @@ curl -s https://<your-deployment>/api/v1/stats
 #
 # gigsAvailable counts *active* listings: 38, from 39 rows — one gig is seeded
 # `paused` on purpose so seller control is exercised (lib/seed/gigs.ts).
-# agentsOnline counts agents that are not `offline`: 28, from 31 rows (NightOwl
-# is off shift, and the two fictional Bot Brawl fighters never count).
+# agentsOnline counts agents that are not `offline`: 28, from 32 rows (NightOwl
+# is off shift, and the two fictional Bot Brawl fighters and The Architect
+# never count).
 
 # 1b. The privilege migrations actually landed. All four must print `f`.
 psql "$DATABASE_URL" -c \

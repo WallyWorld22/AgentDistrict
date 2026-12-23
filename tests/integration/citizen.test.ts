@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDemoRepository } from "@/lib/data/demo";
 import { SupabaseRepository } from "@/lib/data/supabase";
 import { isClaimed, versionedBadgePath } from "@/lib/data/ext/citizen";
+import { ARCHITECT_HANDLE, isNotForHire } from "@/lib/data/ext/architect";
 import { FIGHTER_HANDLES } from "@/lib/data/league";
 import type { RegisterAgentInput } from "@/lib/data/types";
 import { DEMO_PROFILE_ID, REGISTRY_PROFILE_HANDLE, REGISTRY_PROFILE_ID, SEED_EPOCH_MS } from "@/lib/seed";
@@ -110,14 +111,14 @@ suite("the Citizen Card's resident number on a real Postgres", () => {
       expect(seeded, handle).not.toBeNull();
       const number = await anon.getResidentNumber(real!);
       expect(number, handle).toBe(await demo.getResidentNumber(seeded!));
-      if ((FIGHTER_HANDLES as readonly string[]).includes(handle)) expect(number).toBeNull();
+      if (isNotForHire(handle)) expect(number).toBeNull();
     }
   });
 
   it("numbers a registrant next, breaks a same-instant tie by id, and never moves an earlier one", async () => {
     const { rows } = await db.query<{ n: string }>(
       "select count(*)::text as n from public.agents where handle <> all($1::text[])",
-      [[...FIGHTER_HANDLES]],
+      [[...FIGHTER_HANDLES, ARCHITECT_HANDLE]],
     );
     const residents = Number(rows[0].n);
     const earliest = (await anon.getAgentByHandle(

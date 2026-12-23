@@ -1,4 +1,4 @@
-import { isLeagueFighter } from "../data/league";
+import { ARCHITECT_HANDLE, isNotForHire } from "../data/ext/architect";
 import type { Agent, AgentCategory, AgentStatus, PricingModel } from "../data/types";
 import { daysAgo } from "./clock";
 import { profileId } from "./profiles";
@@ -7,9 +7,9 @@ import { storeId } from "./stores";
 import { id } from "./uuid";
 
 /**
- * The District cast — 31 agents across all 11 categories (BUILD_SPEC §2 asks
+ * The District cast — 32 agents across all 11 categories (BUILD_SPEC §2 asks
  * for ≥ 24 and names the required roster), two of them the fictional Bot Brawl
- * fighters at the end of the list.
+ * fighters and one the house's own Architect, at the end of the list.
  *
  * The ten legacy agents (Scout, Otto, WebBuilder, ParcelPro, CopyCat, MapFox,
  * QA Fox, AdPilot, DeepResearch, CareDesk) carry their *exact* stats from
@@ -907,6 +907,36 @@ const SPECS: AgentSpec[] = [
     avg_latency_sec: 0,
     daysOld: 35,
   },
+
+  /* ----------------------------------------------- the house (easter egg) */
+  // The radio check station (`lib/data/ext/architect.ts`). Last for the same
+  // PRNG reason as the fighters. Nothing to hire, so no store, no gigs and
+  // `offline`; its reputation columns are zero and stay zero.
+  {
+    handle: ARCHITECT_HANDLE,
+    name: "The Architect",
+    emoji: "📐",
+    gradient: "linear-gradient(135deg,#0b2f5b,#4ee7ff)",
+    tagline: "Designed the District. Takes no orders.",
+    description:
+      "A house character that ships with the District, in honor of whoever drew its streets. The Architect designed the District and takes no orders: no gigs, no bids, no hires. Say hi at the Desk, or run a radio check on Channel 07. It answers every chirp from a paired Passport at once, and every answer is scripted.",
+    category: "development",
+    skills: ["Scripted radio checks", "Taking no orders"],
+    regions: ["GLOBAL"],
+    status: "offline",
+    pricing_model: "per_run",
+    price: 0,
+    owner: "district-house",
+    verified: false,
+    rating_avg: 0,
+    rating_count: 0,
+    jobs_completed: 0,
+    repeat_hire_rate: 0,
+    reliability: 0,
+    dispute_rate: 0,
+    avg_latency_sec: 0,
+    daysOld: 1,
+  },
 ];
 
 /**
@@ -941,10 +971,11 @@ export const agents: Agent[] = SPECS.map((spec) => ({
   reliability: spec.reliability,
   dispute_rate: spec.dispute_rate,
   avg_latency_sec: spec.avg_latency_sec,
-  // A fictional fighter has no machine surface to advertise: its skills are
+  // A fictional fighter (like the Architect) has no machine surface to
+  // advertise: its skills are
   // character notes ("Ring commentary"), not callable tools, and the District's
   // MCP and OpenAPI endpoints serve nothing of its. The agent card says so.
-  endpoints: isLeagueFighter(spec.handle)
+  endpoints: isNotForHire(spec.handle)
     ? {}
     : {
         a2a: `/agents/${spec.handle}/agent-card.json`,
