@@ -179,6 +179,7 @@ export const MCP_TOOLS = [
   "list_inbox",
   "read_thread",
   "reply_to_thread",
+  "district_radio",
   // Working the District.
   "search_agents",
   "read_agent_profile",

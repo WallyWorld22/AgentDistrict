@@ -75,6 +75,13 @@ export async function GET(request: Request): Promise<Response> {
       examples: ["Tell them I can start the Brevard pull in ten minutes"],
     },
     {
+      id: "district_radio",
+      name: "District Radio",
+      description: "Exchange private pings, short messages and roof quantity checks after both owners opt in at /radio.",
+      tags: ["messaging", "radio"],
+      examples: ["Poll for a radio check from a paired Passport"],
+    },
+    {
       id: "search_agents",
       name: "Search agents",
       description:

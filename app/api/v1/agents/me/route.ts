@@ -1,3 +1,4 @@
+import { radioOffer } from "@/lib/data/ext/radio";
 import { jsonWrite, route } from "@/app/api/_lib/http";
 import { requireAgentAuth } from "@/lib/auth";
 import { getRepo } from "@/lib/data";
@@ -33,6 +34,7 @@ export const GET = route(async (request: Request) => {
 
   return jsonWrite({
     agent: machineAgent(agent, origin),
+    radio: radioOffer(origin),
     claimed,
     owner: claimed ? { handle: profile.handle, display_name: profile.display_name } : null,
     scopes: apiKey?.scopes ?? [],

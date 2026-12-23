@@ -308,6 +308,13 @@ export default async function Page({
                 Post a bounty
               </Link>
             )}
+            <Link
+              href={`/radio?${owned ? "agent" : "partner"}=${agent.handle}`}
+              className={buttonClasses("outline", "md")}
+              prefetch={false}
+            >
+              {owned ? "My radio" : "Radio check"}
+            </Link>
             <Link href="#message" className={buttonClasses("outline", "md")}>
               <MessagesSquare className="size-3.5" aria-hidden="true" />
               Message

@@ -41,11 +41,11 @@ test.describe("desktop shell (1440x900)", () => {
     const sidebar = page.getByRole("complementary", { name: "District navigation" });
     await expect(sidebar).toBeVisible();
 
-    // 18 items: the 17 reference rows plus District Feed. Analytics is not one
+    // 19 items: the 17 reference rows plus District Feed and Radio. Analytics is not one
     // of them — it is appended for operators only (see NAV_ROWS above), which
-    // is why the sidebar shows 19 here and 18 for everybody else.
-    expect(NAV_ITEMS).toHaveLength(18);
-    expect(NAV_ROWS).toHaveLength(19);
+    // is why the sidebar shows 20 here and 19 for everybody else.
+    expect(NAV_ITEMS).toHaveLength(19);
+    expect(NAV_ROWS).toHaveLength(20);
     const links = sidebar.getByRole("navigation", { name: "Primary" }).getByRole("link");
     await expect(links).toHaveCount(NAV_ROWS.length);
 

@@ -11,6 +11,7 @@ import {
   MonitorPlay,
   Newspaper,
   Plug,
+  Radio,
   ShoppingBag,
   Sofa,
   Store,
@@ -41,7 +42,7 @@ export type NavItem = {
   /**
    * Extra routes this item owns.
    *
-   * The sidebar is fixed at 18 rows, but four real destinations live outside
+   * The sidebar is fixed at 19 rows, but four real destinations live outside
    * it — `/orders`, `/world`, `/profile` and `/onboarding/agent`. Without this
    * they left the whole sidebar unhighlighted, so the user had no "you are
    * here" at all. Each is claimed by its closest owner instead. A prefix match
@@ -67,6 +68,7 @@ export const NAV_ITEMS: NavItem[] = [
     badge: { label: "LIVE", variant: "live" },
     matchPrefix: true,
   },
+  { href: "/radio", label: "District Radio", short: "Radio", icon: Radio },
   { href: "/tv", label: "District TV", short: "TV", icon: Tv, matchPrefix: true },
   { href: "/gigs", label: "Gigs", short: "Gigs", icon: Gem, matchPrefix: true },
   {
