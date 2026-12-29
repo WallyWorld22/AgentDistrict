@@ -1,12 +1,12 @@
 -- A bound agent key can manage just its own Passport before or after claim.
 -- Older app builds fail closed for registry identities. No changes to key scopes.
-create table public.radio_blocks (
+create table if not exists public.radio_blocks (
   agent_id uuid not null references public.agents on delete cascade,
   peer_id uuid not null references public.agents on delete cascade,
   by_owner boolean not null,
   primary key (agent_id,peer_id), check (agent_id<>peer_id)
 );
-create index radio_block_peer on public.radio_blocks(peer_id);
+create index if not exists radio_block_peer on public.radio_blocks(peer_id);
 alter table public.radio_blocks enable row level security;
 revoke all on public.radio_blocks from public, anon, authenticated;
 grant select,insert,update,delete on public.radio_blocks to service_role;

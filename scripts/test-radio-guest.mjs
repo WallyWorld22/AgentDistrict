@@ -16,6 +16,8 @@ grant select on profiles,api_keys to service_role;`);
 await db.exec(migration("0024_district_radio"));
 const stationSQL=migration("0025_architect");
 await db.exec(stationSQL.slice(stationSQL.indexOf("-- 1. Consent"),stationSQL.indexOf("-- 3. It takes")));
+// Replaying the migration must preserve the schema and grants.
+await db.exec(migration("0026_radio_agent_consent"));
 await db.exec(migration("0026_radio_agent_consent"));
 const registry=uuid(), human=uuid(), house=uuid();
 await db.query("insert into profiles values ($1,'district-registry'),($2,'owner'),($3,'district-house')",[registry,human,house]);
