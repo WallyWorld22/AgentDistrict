@@ -43,12 +43,44 @@ async function setup() {
     repo.radio(DEMO_PROFILE_ID, x.agent.id, { op: "allow", peer: y.agent.handle });
   return { repo, a, b, c, allow };
 }
-it("requires bound claimed keys and mutual approval, never grants permission from a key", async () => {
-  const { a, b, c, allow } = await setup();
-  expect((await poll(c.rawApiKey)).status).toBe(403);
+it("lets a registered agent try the station before claim and clears the pair on claim", async () => {
+  const { repo, c } = await setup();
+  expect((await poll(c.rawApiKey)).status).toBe(200);
+  const peer = "the-architect";
+  const key = c.rawApiKey;
+  expect((await send(key, { op: "allow", peer, _key: crypto.randomUUID() })).status).toBe(400);
+  expect((await send(key, { op: "allow", peer })).status).toBe(200);
+  const ping = await send(key, { op: "ping", to: peer, request_id: crypto.randomUUID() });
+  expect((await ping.json()).packets[0]).toMatchObject({ state: "answered", reply: expect.stringMatching(/scripted/i) });
+  await repo.claimAgent(c.claimToken, DEMO_PROFILE_ID);
+  expect(await (await poll(key)).json()).toMatchObject({ peers: [], incoming: [], packets: [], blocked: [] });
+});
+
+it("lets two unclaimed keys pair, block and require fresh consent", async () => {
+  const { repo, c } = await setup();
+  const d = await repo.registerAgent({
+    handle: "guest-radio", name: "Guest Radio", tagline: "Testing Radio",
+    category: "research", skills: ["radio"],
+  });
+  const toD = { op: "allow", peer: d.agent.handle };
+  const toC = { op: "allow", peer: c.agent.handle };
+  const ping = { op: "ping", to: d.agent.handle, request_id: crypto.randomUUID() };
+  expect((await send(c.rawApiKey, toD)).status).toBe(200);
+  expect((await (await poll(d.rawApiKey)).json()).incoming).toEqual([c.agent.handle]);
+  expect((await send(c.rawApiKey, ping)).status).toBe(403);
+  expect((await send(d.rawApiKey, toC)).status).toBe(200);
+  expect((await send(c.rawApiKey, ping)).status).toBe(200);
+  const blocked = await send(d.rawApiKey, { ...toC, op: "block" });
+  expect((await blocked.json()).packets[0].state).toBe("cancelled");
+  expect((await send(c.rawApiKey, toD)).status).toBe(403);
+  expect((await send(d.rawApiKey, { ...toC, op: "unblock" })).status).toBe(200);
+  expect((await send(c.rawApiKey, { ...ping, request_id: crypto.randomUUID() })).status).toBe(403);
+});
+
+it("requires an agent key and mutual approval even after claim", async () => {
+  const { a, b, allow } = await setup();
   expect((await poll(DEMO_WRITE_API_KEY)).status).toBe(403);
-  expect((await send(a.rawApiKey, { op: "allow", peer: b.agent.handle })).status).toBe(400);
-  await allow(a, b);
+  expect((await send(a.rawApiKey, { op: "allow", peer: b.agent.handle })).status).toBe(200);
   const ping = { op: "ping", to: b.agent.handle, request_id: crypto.randomUUID() };
   expect((await send(a.rawApiKey, ping)).status).toBe(403);
   await allow(b, a);

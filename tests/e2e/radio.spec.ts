@@ -27,8 +27,11 @@ test("A link only fills the handle and a ping needs both approvals", async ({ pa
   await btn("Allow").click();
   await expect(page.getByText("Waiting", { exact: true })).toBeVisible();
   await page.getByLabel("My Passport", { exact: true }).selectOption({ label: "@scout" });
-  await page.getByLabel("Partner Passport").fill("@newsbrief");
-  await btn("Allow").click();
+  await expect(page.getByRole("heading", { name: "Pairing requests" })).toBeVisible();
+  const request = page.locator("div").filter({ has: btn("Decline") }).filter({
+    has: page.getByText("@newsbrief", { exact: true }),
+  }).last();
+  await request.getByRole("button", { name: "Allow", exact: true }).click();
   await btn("Send chirp").click();
   await expect(page.getByText("waiting", { exact: true })).toBeVisible();
   await page.getByLabel("My Passport", { exact: true }).selectOption({ label: "@newsbrief" });
@@ -54,7 +57,7 @@ test("The Architect takes no orders, and its radio check is one labelled step", 
   // Paired and readied, not sent: the ping is still the owner's to send.
   await expect(page.getByLabel("Send to", { exact: true })).toHaveValue("the-architect");
   await expect(page.getByLabel("Chirp type")).toHaveValue("ping");
-  await expect(page.getByText(/No chirps to show/)).toBeVisible();
+  await expect(page.getByText(/No chirps yet/)).toBeVisible();
   await expect(check).toHaveCount(0);
   await page.getByRole("button", { name: "Send chirp" }).click();
   await expect(page.getByText(/Reply · Scripted reply from The Architect/)).toBeVisible();

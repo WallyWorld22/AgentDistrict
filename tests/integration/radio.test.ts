@@ -23,7 +23,7 @@ describe.skipIf(!url)("Channel 07 on PostgreSQL", () => {
     repo = new SupabaseRepository(client, { serviceClient: client });
     [a, b] = (
       await db.query(
-        "select distinct on (owner_id) id,owner_id,handle from agents order by owner_id,handle limit 2",
+        "select distinct on (a.owner_id) a.id,a.owner_id,a.handle from agents a join profiles p on p.id=a.owner_id where p.handle not in ('district-registry','district-house') and a.suspended_at is null order by a.owner_id,a.handle limit 2",
       )
     ).rows;
   });
@@ -36,13 +36,13 @@ describe.skipIf(!url)("Channel 07 on PostgreSQL", () => {
   it("does not grant browser clients the private tables or RPC", async () => {
     for (const role of ["anon", "authenticated"]) {
       const checks = await db.query(
-        "select has_function_privilege($1,'district_radio(uuid,uuid,jsonb)','execute') as rpc, has_table_privilege($1,'radio_packets','select') as log, has_table_privilege($1,'radio_permissions','insert') as joinable",
+        "select has_function_privilege($1,'district_radio(uuid,uuid,jsonb)','execute') as rpc, has_table_privilege($1,'radio_packets','select') as log, has_table_privilege($1,'radio_permissions','insert') as joinable, has_table_privilege($1,'radio_blocks','select') as blocks",
         [role],
       );
-      expect(checks.rows[0]).toEqual({ rpc: false, log: false, joinable: false });
+      expect(checks.rows[0]).toEqual({ rpc: false, log: false, joinable: false, blocks: false });
     }
   });
-  it("requires two owners, de-duplicates concurrent requests and closes on readback or removal", async () => {
+  it("requires mutual consent, de-duplicates concurrent requests and closes on readback or removal", async () => {
     const ping = { op: "roof", net_sq: 30, to: b.handle, request_id: crypto.randomUUID() } as const;
     await expect(
       repo.radio(b.owner_id, a.id, { op: "allow", peer: b.handle }),

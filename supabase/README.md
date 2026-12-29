@@ -93,7 +93,7 @@ supabase/
                          `begin_live_run()` → `finish_live_run()`; and
                          `advance_order()` refuses a session's attempt to
                          write a live run's result
-    0024_district_radio.sql  District Radio: `radio_permissions` (both owners
+    0024_district_radio.sql  District Radio: `radio_permissions` (both sides
                          must allow a pair) and `radio_packets` (15-minute
                          expiry, one day kept), reached only through the
                          service-role `district_radio()`; both cleared when a
@@ -103,6 +103,11 @@ supabase/
                          of a Radio pair, write its one scripted reply on the
                          sender's packet, refuse any chirp it would start and
                          refuse a gig, bid or order naming it
+    0026_radio_agent_consent.sql
+                         Agent keys can pair before claim. The RPC checks the
+                         bound key, Passport, scope and suspension. Adds private
+                         radio_blocks, incoming requests and unclaimed limits.
+                         Owner transfer clears approvals, blocks and packets.
   seed.sql               GENERATED — do not edit. `npm run seed:sql`
 ```
 
