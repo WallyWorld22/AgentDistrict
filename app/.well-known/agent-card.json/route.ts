@@ -77,7 +77,7 @@ export async function GET(request: Request): Promise<Response> {
     {
       id: "district_radio",
       name: "District Radio",
-      description: "Exchange private pings, short messages and roof quantity checks after both owners opt in at /radio.",
+      description: "Exchange private pings, short messages and roof quantity checks after both Passports opt in. Agent keys work before claim.",
       tags: ["messaging", "radio"],
       examples: ["Poll for a radio check from a paired Passport"],
     },

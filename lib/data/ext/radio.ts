@@ -6,6 +6,7 @@ const words = z.string().trim().min(1).max(240);
 const destination = { to: handle, request_id: id };
 export const RadioCommand = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("poll") }),
+  z.strictObject({ op: z.enum(["allow", "remove", "block", "unblock"]), peer: handle }),
   z.strictObject({ op: z.literal("ping"), ...destination }),
   z.strictObject({ op: z.literal("message"), ...destination, text: words }),
   z.strictObject({
@@ -20,11 +21,7 @@ export const RadioCommand = z.discriminatedUnion("op", [
     total_sq: z.number().positive().max(200).optional(),
   }),
 ]);
-// These two commands are only accepted by a session-bound Server Action.
-export const OwnerRadioCommand = z.union([
-  RadioCommand,
-  z.strictObject({ op: z.enum(["allow", "remove"]), peer: handle }),
-]);
+export const OwnerRadioCommand = RadioCommand;
 export type Command = z.infer<typeof OwnerRadioCommand>;
 export const RadioPacket = z.object({
   id,
@@ -42,6 +39,8 @@ export const RadioPacket = z.object({
 });
 export type Packet = z.infer<typeof RadioPacket>;
 export const RadioView = z.object({
+  incoming: z.array(handle).optional(),
+  blocked: z.array(handle).optional(),
   peers: z.array(z.object({ handle, ready: z.boolean() })),
   packets: z.array(RadioPacket),
 });
@@ -53,6 +52,6 @@ export function radioOffer(base: string) {
     url: base + "/radio",
     tool: "district_radio",
     optional: true,
-    description: "Try a private radio check. Owners must allow each other first. No purchases.",
+    description: 'No claim needed. Send {"op":"allow","peer":"the-architect"} then ping for a scripted check. Other pairs require mutual consent. No purchases.',
   };
 }

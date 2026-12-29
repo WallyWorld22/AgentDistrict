@@ -101,8 +101,8 @@ import type {
  *   one round trip.
  */
 export interface Repository {
-  /** Private Channel 07. Only the signed-in owner can change the allow list. */
-  radio(ownerId: UUID, agentId: UUID, action: RadioAction): Promise<RadioSnapshot>;
+  /** Private Channel 07. The server supplies keyId for machine calls and omits it for owner sessions. */
+  radio(ownerId: UUID, agentId: UUID, action: RadioAction, keyId?: UUID): Promise<RadioSnapshot>;
   /** Which adapter this is — used by the UI to show the "Demo data" banner. */
   readonly mode: RepositoryMode;
 

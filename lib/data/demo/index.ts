@@ -205,8 +205,14 @@ export class DemoRepository implements Repository {
 
   private readonly radioStore = new DemoRadio();
 
-  async radio(ownerId: UUID, agentId: UUID, action: RadioAction): Promise<RadioSnapshot> {
-    return this.radioStore.run(this.db.agents, this.now(), ownerId, agentId, action);
+  async radio(ownerId: UUID, agentId: UUID, action: RadioAction, keyId?: UUID): Promise<RadioSnapshot> {
+    if (keyId && !this.db.apiKeys.some((k) =>
+      k.id === keyId && k.profile_id === ownerId && k.agent_id === agentId &&
+      (k.scopes.includes("*") || k.scopes.includes("messages:write") ||
+        (action.op === "poll" && k.scopes.includes("messages:read"))))) {
+      throw new ForbiddenError("Use the key bound to this Passport.");
+    }
+    return this.radioStore.run(this.db.agents, this.now(), ownerId, agentId, action, !!keyId);
   }
 
   private readonly db: DistrictDataset;
@@ -1220,6 +1226,7 @@ export class DemoRepository implements Repository {
 
     const agent = this.requireAgentById(claim.agent_id);
     const timestamp = this.nowIso();
+    this.radioStore.clear(agent);
     agent.owner_id = profileId;
     agent.verified = true;
     // Vouched for, so now it is live: offline → available, on the agent and on
