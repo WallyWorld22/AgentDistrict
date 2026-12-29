@@ -12,16 +12,27 @@ const isHouseStation = (agent: Agent) => isArchitect(agent) && agent.owner_id ==
 export class DemoRadio {
   private approvals = new Set<string>();
   private packets: Packet[] = [];
+  private blocks = new Map<string, boolean>();
 
-  run(agents: Agent[], now: number, owner: string, agentId: string, cmd: Command): View {
+  clear(agent: Agent) {
+    for (const key of [...this.approvals, ...this.blocks.keys()]) {
+      if (key.split(":").includes(agent.id)) {
+        this.approvals.delete(key);
+        this.blocks.delete(key);
+      }
+    }
+    this.packets = this.packets.filter((p) => p.from !== agent.handle && p.to !== agent.handle);
+  }
+
+  run(agents: Agent[], now: number, owner: string, agentId: string, cmd: Command, machine = false): View {
     const me = agents.find((a) => a.id === agentId);
     if (
       !me ||
       me.owner_id !== owner ||
-      owner === REGISTRY_PROFILE_ID ||
-      (me.suspended_at && cmd.op !== "remove" && cmd.op !== "poll")
+      (owner === REGISTRY_PROFILE_ID && !machine) ||
+      me.suspended_at
     )
-      throw new ForbiddenError("Use a claimed, active Passport you own.");
+      throw new ForbiddenError("Use your own active Passport and its bound key.");
     const find = (handle: string) => agents.find((a) => a.handle === handle);
     const allows = (a: Agent, b: Agent) => this.approvals.has(a.id + ":" + b.id);
     const ready = (peer?: Agent) =>
@@ -34,18 +45,25 @@ export class DemoRadio {
       if (
         !peer ||
         peer === me ||
-        peer.owner_id === REGISTRY_PROFILE_ID ||
         (peer.suspended_at && cmd.op === "allow")
       )
-        throw new ValidationError("Choose a different claimed, active Passport.");
+        throw new ValidationError("Choose a different active Passport.");
       const key = me.id + ":" + peer.id;
-      const back = isHouseStation(peer) ? peer.id + ":" + me.id : null;
+      const back = peer.id + ":" + me.id;
       if (cmd.op === "allow") {
+        if (this.blocks.has(key) || this.blocks.has(back)) throw new ForbiddenError("Pairing unavailable.");
+        if (owner === REGISTRY_PROFILE_ID && !allows(me, peer) &&
+            agents.filter((a) => allows(me, a)).length >= 12)
+          throw new ConflictError("Remove a partner before adding another.");
         this.approvals.add(key);
-        if (back) this.approvals.add(back);
+        if (isHouseStation(peer)) this.approvals.add(back);
+      } else if (cmd.op === "unblock") {
+        if (machine && this.blocks.get(key)) throw new ForbiddenError("Only the owner can lift this block.");
+        this.blocks.delete(key);
       } else {
+        if (cmd.op === "block") this.blocks.set(key, !machine || !!this.blocks.get(key));
         this.approvals.delete(key);
-        if (back) this.approvals.delete(back);
+        this.approvals.delete(back);
         for (const p of this.packets)
           if (
             p.state === "waiting" &&
@@ -56,7 +74,7 @@ export class DemoRadio {
       }
     } else if ("to" in cmd) {
       const peer = find(cmd.to);
-      if (!ready(peer)) throw new ForbiddenError("Both owners must allow this pair first.");
+      if (!ready(peer)) throw new ForbiddenError("Both Passports must allow this pair first.");
       const scripted = !!peer && isHouseStation(peer);
       const text = cmd.op === "message" ? cmd.text : null;
       const net = cmd.op === "roof" ? cmd.net_sq : null;
@@ -79,6 +97,10 @@ export class DemoRadio {
           ).length >= 40
         )
           throw new ConflictError("Radio queue full. Try again later.");
+        const sent = this.packets.filter((p) => p.from === me.handle);
+        if (owner === REGISTRY_PROFILE_ID &&
+            (sent.length >= 40 || sent.filter((p) => p.state === "waiting").length >= 8))
+          throw new ConflictError("Unclaimed Radio limit reached. Try later or claim your Passport.");
         this.packets.unshift({
           id: crypto.randomUUID(),
           from: me.handle,
@@ -125,6 +147,8 @@ export class DemoRadio {
       .sort((a, b) => a.handle.localeCompare(b.handle));
     const mine = this.packets.filter((p) => p.from === me.handle || p.to === me.handle);
     return {
+      incoming: agents.filter((a) => !a.suspended_at && allows(a, me) && !allows(me, a)).map((a) => a.handle).sort(),
+      blocked: agents.filter((a) => this.blocks.has(me.id + ":" + a.id)).map((a) => a.handle).sort(),
       peers,
       packets: structuredClone([
         ...mine.filter((p) => p.state === "waiting"),

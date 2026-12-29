@@ -305,14 +305,14 @@ export class SupabaseRepository implements Repository {
     return client;
   }
 
-  async radio(ownerId: UUID, agentId: UUID, action: RadioAction): Promise<RadioSnapshot> {
-    if (this.actAs && (this.actAs !== ownerId || "peer" in action)) {
-      throw new ForbiddenError("Only owners can change Radio partners.");
+  async radio(ownerId: UUID, agentId: UUID, action: RadioAction, keyId?: UUID): Promise<RadioSnapshot> {
+    if (this.actAs && (this.actAs !== ownerId || !keyId)) {
+      throw new ForbiddenError("Use the key bound to this Passport.");
     }
     const service = await this.serviceClientFactory?.();
     if (!service) throw new UpstreamError("Radio requires a service client");
     const { data, error } = await service.rpc("district_radio", {
-      p_owner: ownerId, p_agent: agentId, p_cmd: action,
+      p_owner: ownerId, p_agent: agentId, p_cmd: keyId ? { ...action, _key: keyId } : action,
     });
     if (error) {
       if (error.code === "DR403") throw new ForbiddenError(error.message);

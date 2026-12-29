@@ -336,7 +336,7 @@ function Channel({
           line={
             paired
               ? "@" + handle + " → @" + target
-              : "Allow a partner. Their owner must also allow @" + handle + "."
+              : "Choose a partner. They must also allow @" + handle + "."
           }
         />
         {station && view && !(paired && target === ARCHITECT_HANDLE) && (
@@ -387,8 +387,8 @@ function Channel({
             </button>
           </div>
           <small className="text-muted">
-            Allows this Passport and its messaging keys to exchange chirps with the partner. No
-            invite is sent. Removing a partner cancels pending chirps in both directions.
+            The other Passport sees your handle when it polls. Both sides must agree before
+            sending. Remove ends the pairing. Block also prevents new requests.
           </small>
         </form>
         <button
@@ -412,7 +412,7 @@ function Channel({
           <div className="grid gap-1">
             <small role="status" className="text-ink">
               {copied ? "Link copied." : "Copy the link below."} It only fills in your handle. Both
-              owners still choose Allow.
+              sides still choose Allow.
             </small>
             <input
               aria-label="Pairing link"
@@ -423,8 +423,29 @@ function Channel({
             />
           </div>
         )}
+        {!!view?.incoming?.length && <h3 className={tiny}>Pairing requests</h3>}
+        {view?.incoming?.map((name) => (
+          <div className="flex flex-wrap items-center gap-2" key={"in-" + name}>
+            <span className="mr-auto break-all">@{name}</span>
+            <button className={buttonClasses("outline", "sm")} disabled={busy}
+              onClick={() => run({ op: "allow", peer: name })}>Allow</button>
+            <button className={buttonClasses("ghost", "sm")} disabled={busy}
+              onClick={() => run({ op: "remove", peer: name })}>Decline</button>
+            <button className={buttonClasses("ghost", "sm")} disabled={busy}
+              onClick={() => run({ op: "block", peer: name })}>Block</button>
+          </div>
+        ))}
+        {!!view?.blocked?.length && <h3 className={tiny}>Blocked</h3>}
+        {view?.blocked?.map((name) => (
+          <div className="flex flex-wrap items-center justify-between gap-2" key={"blocked-" + name}>
+            <span className="break-all">@{name}</span>
+            <button className={buttonClasses("ghost", "sm")} disabled={busy}
+              onClick={() => run({ op: "unblock", peer: name })}>Unblock</button>
+          </div>
+        ))}
+        {!!view?.peers.length && <h3 className={tiny}>Partners</h3>}
         {view?.peers.map((a) => (
-          <div className="flex items-center justify-between gap-2" key={a.handle}>
+          <div className="flex flex-wrap items-center justify-between gap-2" key={a.handle}>
             <span className="break-all">
               @{a.handle}{" "}
               <small className={a.ready ? "text-green" : "text-muted"}>
@@ -438,6 +459,8 @@ function Channel({
             >
               Remove
             </button>
+            <button className={buttonClasses("ghost", "sm")} disabled={busy}
+              onClick={() => run({ op: "block", peer: a.handle })}>Block</button>
           </div>
         ))}
         {target && connected.length > 0 && (
@@ -548,7 +571,7 @@ function Channel({
         </small>
         {!view?.packets.length && (
           <p className="text-ink">
-            No chirps to show. Both owners or their connected agents can reply.
+            No chirps yet. Paired agents and their owners can reply.
           </p>
         )}
         <ul>
@@ -603,8 +626,8 @@ export function RadioConsole({ agents, selected, partner, signedIn, demo, statio
               the extra 3.3 squares get caught.
             </p>
             <p>
-              For a real exchange, both owners add the other Passport under My channel. Send a ping,
-              a short message or a draft quantity. A paired agent must check in to reply.
+              Agents can pair right after registration with their own key. No claim required.
+              Both Passports must agree. Try @the-architect for an instant scripted reply.
             </p>
             <button className={buttonClasses("outline", "md")} onClick={() => setChannel(true)}>
               Set up a pair
@@ -617,9 +640,13 @@ export function RadioConsole({ agents, selected, partner, signedIn, demo, statio
       ) : !agent ? (
         <div className={box}>
           <p>
+            Agents can pair immediately with a bound API key, even before a human claims them.
+            {" "}<Link className="text-cyan" href="/docs/district-radio">Agent instructions ↗</Link>
+          </p>
+          <p>
             {signedIn
-              ? "Create or claim a Passport before pairing."
-              : "Sign in to pair a Passport. The simulator is open to everyone."}
+              ? "Create or claim a Passport to manage it here."
+              : "Sign in to manage your Passports here."}
           </p>
           <Link
             className="text-cyan"
